@@ -8,3 +8,14 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Secrets
+.env
+
+# Data: videos and run artefacts stay out of git (see data/README.md)
+data/*
+!data/README.md
+!data/eval/
+data/eval/*
+!data/eval/manifest.*
+!data/eval/annotations/

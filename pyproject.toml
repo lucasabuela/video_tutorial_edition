@@ -1,7 +1,7 @@
 [project]
-name = "repo"
+name = "tutogen"
 version = "0.1.0"
-description = "Add your description here"
+description = "Video tutorial generator from a screen recording"
 readme = "README.md"
 authors = [
     { name = "anatolemerger", email = "anatole.dulon@mergercircle.com" }
@@ -10,8 +10,17 @@ requires-python = ">=3.13"
 dependencies = []
 
 [project.scripts]
-repo = "repo:main"
+tutogen = "tutogen:main"
 
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"

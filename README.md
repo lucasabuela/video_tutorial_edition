@@ -29,13 +29,13 @@ Uploaded videos are stored in `data/uploads/`, which git ignores. Run only one A
 ```bash
 uv run pytest
 npm --prefix frontend run build
-npm --prefix frontend run test:e2e
+npm --prefix tests/frontend test
 ```
 
-Before running the browser tests (`test:e2e`) for the first time, install Chromium:
+Before running the browser tests (`tests/frontend`) for the first time, install their dependencies and Chromium:
 
 ```bash
-cd frontend && npx playwright install chromium
+cd tests/frontend && npm ci && npx playwright install chromium
 ```
 
 These tests build the frontend and start their own servers on ports 8001, 5174 and 5175. They can run alongside the development servers.

@@ -30,7 +30,7 @@ jobs:
       - run: npm ci
       - run: npm run build
 
-  e2e:
+  frontend-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -39,20 +39,24 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            tests/frontend/package-lock.json
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: uv sync --locked
       - run: npm ci
         working-directory: frontend
+      - run: npm ci
+        working-directory: tests/frontend
       - run: npx playwright install --with-deps chromium
-        working-directory: frontend
-      - run: npm run test:e2e
-        working-directory: frontend
+        working-directory: tests/frontend
+      - run: npm test
+        working-directory: tests/frontend
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: playwright-report
-          path: frontend/playwright-report/
+          path: tests/frontend/playwright-report/
           retention-days: 7
 
   docker:

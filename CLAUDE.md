@@ -7,7 +7,7 @@ Capstone project P17: generate a video tutorial from a screen recording. The rec
 - `uv sync` and `npm --prefix frontend ci`: install the dependencies (ffmpeg is also required).
 - `uv run pytest`: run the Python tests.
 - `npm --prefix frontend run build`: check types and build the frontend.
-- `npm --prefix frontend run test:e2e`: run the Playwright tests. They use their own servers and upload directory. First run: `cd frontend && npx playwright install chromium`.
+- `npm --prefix tests/frontend test`: run the Playwright tests. They use their own servers and upload directory. First run: `cd tests/frontend && npm ci && npx playwright install chromium`.
 - `uv run uvicorn backend.api.main:app --reload`: run the API.
 - `npm --prefix frontend run dev`: run the frontend.
 - `uv add <package>` (`--dev` for tools) or `npm --prefix frontend install <package>`: add a dependency.
@@ -40,5 +40,5 @@ When `backend/rendering/` is added, add a rule that it does not import `agent`, 
 ## Conventions
 
 - Everything in English: identifiers, docstrings, comments, documentation. Only the text shown to users is in French.
-- Tests mirror the layout of `backend/` and `agent/` (`tests/backend/test_….py`); short test videos are generated with ffmpeg. Browser tests are in `frontend/e2e/`.
+- Tests mirror the layout of `backend/` and `agent/` (`tests/backend/test_….py`); short test videos are generated with ffmpeg. Playwright tests are in `tests/frontend/`, with their own `package.json`.
 - Every design decision (model, metric, threshold, storage…) is recorded in `docs/decisions/`.

@@ -1,0 +1,13 @@
+{
+  "name": "tutogen-frontend-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsc --noEmit && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

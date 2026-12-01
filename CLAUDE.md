@@ -4,37 +4,37 @@ Capstone project P17: generate a video tutorial from a screen recording. The rec
 
 ## Commands
 
-- `uv sync`: install the environment.
-- `uv run pytest`: run the tests.
-- `uv run tutogen`: run the application.
-- `uv add <package>` (`--dev` for tools): add a dependency.
+- `uv sync` and `npm --prefix frontend ci`: install the dependencies.
+- `uv run pytest`: run the Python tests.
+- `npm --prefix frontend run build`: check types and build the frontend.
+- `uv run uvicorn backend.api.main:app --reload`: run the API.
+- `npm --prefix frontend run dev`: run the frontend.
+- `uv add <package>` (`--dev` for tools) or `npm --prefix frontend install <package>`: add a dependency.
 
-## Architecture (`src/tutogen/`)
+## Architecture
 
-- `scenario/`: schema, validation and serialisation of the scenario; contract between analysis and editing (`docs/scenario_format.md`).
-- `analysis/`: sampling, scene changes, interface events, segmentation, hierarchical summary.
-- `generation/`: multimodal model client, prompts, scenario production.
-- `editing/`: ffmpeg pipeline driven by the scenario.
-- `pipeline/`: orchestration and per-job artefacts in `data/runs/<job_id>/`.
-- `interface/`: upload, scenario review, preview, re-run, export.
-- `evaluation/`: metrics and LLM judge (`docs/evaluation_protocol.md`).
+Diagrams: `docs/ARCHITECTURE.md` and `docs/architecture.excalidraw` (update both together). Decisions: `docs/decisions/`.
+
+- `frontend/`: React, TypeScript and Vite. Accesses everything through the API.
+- `backend/`: `api/` (FastAPI); later `worker/` and `rendering/` (ffmpeg). Will define the scenario format.
+- `agent/`: agent code, to be called by the worker.
 
 Dependency rules, checked by `tests/test_architecture.py`:
 
-- `scenario` imports no other tutogen package.
-- `analysis` imports neither `generation`, `editing`, `pipeline` nor `interface`.
-- `generation` imports neither `editing`, `pipeline` nor `interface`.
-- `editing` imports only `scenario` (and `config`).
+- `agent` does not import `backend`.
+- `backend/api` imports neither `agent`, `backend.worker` nor `backend.rendering`.
+
+When `backend/rendering/` is added, add a rule that it does not import `agent`, `backend.api` or `backend.worker`.
 
 ## Invariants
 
 - The system never invents a step that was not filmed: each step is anchored to a real interval of the recording.
-- Editing depends only on the recording and the reviewed scenario; it can be re-run without redoing the analysis.
+- Rendering depends only on the recording and a saved scenario version; it can be re-run without the agent. Final rendering requires an approved version.
 - Rendering is reproducible.
 - No video is versioned (see `data/README.md`).
 
 ## Conventions
 
 - Everything in English: identifiers, docstrings, comments, documentation.
-- Tests mirror the layout of `src/tutogen/` (`tests/analysis/test_….py`); short test recordings go in `tests/fixtures/`.
+- Tests mirror the layout of `backend/` and `agent/` (`tests/backend/test_….py`); short test recordings go in `tests/fixtures/`.
 - Every design decision (model, metric, threshold, storage…) is recorded in `docs/decisions/`.

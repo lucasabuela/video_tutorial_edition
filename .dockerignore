@@ -5,3 +5,6 @@ data
 tests
 docs
 **/__pycache__
+**/.env
+frontend
+POC

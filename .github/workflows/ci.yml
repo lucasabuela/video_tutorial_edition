@@ -10,71 +10,123 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   python:
+    name: Backend tests (pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-      - uses: ./.github/actions/install-ffmpeg
-      - run: uv sync --locked
-      - run: uv run pytest
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install ffmpeg (same files as the API image)
+        uses: ./.github/actions/install-ffmpeg
+
+      - name: Install the Python dependencies
+        run: uv sync --locked
+
+      - name: Run the backend and architecture tests
+        run: uv run pytest
 
   frontend:
+    name: Frontend build (types + Vite)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Install Node.js
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      - run: npm run build
+
+      - name: Install the frontend dependencies
+        run: npm ci
+
+      - name: Check types and build the frontend
+        run: npm run build
 
   frontend-tests:
+    name: Browser tests (Playwright + real API)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-node@v5
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install Node.js
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: |
             frontend/package-lock.json
             tests/frontend/package-lock.json
-      - uses: ./.github/actions/install-ffmpeg
-      - run: uv sync --locked
-      - run: npm ci
+
+      - name: Install ffmpeg (same files as the API image)
+        uses: ./.github/actions/install-ffmpeg
+
+      - name: Install the API dependencies
+        run: uv sync --locked
+
+      - name: Install the frontend dependencies
+        run: npm ci
         working-directory: frontend
-      - run: npm ci
+
+      - name: Install the test dependencies
+        run: npm ci
         working-directory: tests/frontend
-      - run: npx playwright install --with-deps --only-shell chromium
+
+      # No --with-deps: the runner already has the libraries Chromium needs.
+      - name: Install headless Chromium
+        run: npx playwright install --only-shell chromium
         working-directory: tests/frontend
-      - run: npm test
+
+      - name: Check types, then test uploads in the browser
+        run: npm test
         working-directory: tests/frontend
-      - uses: actions/upload-artifact@v4
+
+      - name: Save the Playwright report if a step failed
         if: failure()
+        uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: tests/frontend/playwright-report/
           retention-days: 7
 
   docker:
+    name: API image (Docker)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - run: docker build -t tutogen .
-      - name: Check that the API starts
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Build the API image
+        run: docker build -t tutogen .
+
+      - name: Start the API
+        run: docker run --rm -d --name tutogen -p 8000:8000 tutogen
+
+      - name: Check that the API responds
+        run: curl --fail --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/api/health
+
+      - name: Check that the image includes ffmpeg and ffprobe
         run: |
-          docker run --rm -d --name tutogen -p 8000:8000 tutogen
-          curl --fail --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/api/health
-          docker stop tutogen
+          docker exec tutogen ffmpeg -version
+          docker exec tutogen ffprobe -version

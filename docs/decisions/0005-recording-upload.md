@@ -30,6 +30,7 @@ With FastAPI's `UploadFile`, the whole form is received and saved to disk before
 - **Storage:** the server generates the file name and never uses the original name. It writes the video to `<id>.part`, syncs it to disk, checks it, then renames it to `<id>.mp4`. Both names are in the same directory, so the rename is atomic: other processes see either no `.mp4` or the complete file. The directory is synced before the API responds.
 - **Interrupted uploads:** the partial file is deleted. After a crash, partial files are deleted when the API restarts. Uploads cannot be resumed; the user can retry from the beginning.
 - **Origin:** the API returns 403 to browser requests from unknown origins, without reading the body. Allowed origins are set in `TUTOGEN_ALLOWED_ORIGINS`. CORS only controls what browsers allow; it does not make the API reject requests. Vite's CORS support is turned off because it let other local services reach the API through the development proxy.
+- **ffmpeg:** the API image and CI use the same files, copied from a Docker image whose digest is set in the `Dockerfile`. CI does not use apt, because its speed depends on the package server.
 - **Code:** routes are in `backend/api/routes/`, and logic independent of HTTP is in `backend/services/`.
 - **Progress bar:** it shows `progress^1.5`. It speeds up towards the end, which should feel faster, and is never ahead of the real progress. It stays visible after a successful upload.
 
@@ -39,5 +40,6 @@ With FastAPI's `UploadFile`, the whole form is received and saved to disk before
 - Each upload reserves 1 GB, even for a small file, so uploads can be rejected before the quota is reached.
 - When the quota is full, files must be deleted manually.
 - If the connection is lost after the rename but before the response, retrying creates a duplicate. The SHA-256 can help find it.
-- ffmpeg, which includes ffprobe, is required on development machines and in CI.
+- Development machines need their own ffmpeg, which includes ffprobe. Its version can differ from the one used by the API image and CI.
+- The ffmpeg image is maintained by a third party. Changing its version requires a new digest. The API image includes no fonts; rendering titles will require adding one with a fixed version.
 - The origin check does not stop clients such as curl, which can leave out or fake `Origin`. Only authentication can. The requirements for deployment are in [`open_questions.md`](../open_questions.md).

@@ -3,6 +3,7 @@ export const MAX_UPLOAD_BYTES = 1_000_000_000;
 
 export interface Recording {
   id: string;
+  project_id: string;
   size_bytes: number;
   sha256: string;
   duration_seconds: number;
@@ -88,6 +89,8 @@ function isRecording(body: unknown): body is Recording {
     body !== null &&
     "id" in body &&
     typeof body.id === "string" &&
+    "project_id" in body &&
+    typeof body.project_id === "string" &&
     "duration_seconds" in body &&
     typeof body.duration_seconds === "number"
   );

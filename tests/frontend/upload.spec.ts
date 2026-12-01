@@ -21,6 +21,7 @@ test("uploads a video without changing it", async ({ page }, testInfo) => {
 
   await sendFile(page, video);
 
+  // Only shown if the response contains a project ID.
   await expect(page.getByText("Vidéo reçue (1 s).")).toBeVisible();
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
   expectOnlyStoredFile(video);
@@ -39,6 +40,29 @@ test("explains why a fake MP4 is rejected", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Réessayer l’envoi" })).toHaveCount(0);
   expect(storedFiles()).toEqual([]);
 });
+
+for (const [code, message] of [
+  [
+    "database_unavailable",
+    "La base de données est indisponible. Réessayez dans quelques instants.",
+  ],
+  [
+    "upload_result_unknown",
+    "La vidéo a peut-être été enregistrée. Un nouvel envoi pourrait créer un doublon.",
+  ],
+]) {
+  // The Python tests check when the API sends these errors.
+  test(`explains the ${code} error`, async ({ page }, testInfo) => {
+    await page.route("**/api/recordings", (route) =>
+      route.fulfill({ status: 503, json: { code } }),
+    );
+
+    await sendFile(page, makeVideo(testInfo.outputPath("video.mp4")));
+
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Réessayer l’envoi" })).toBeVisible();
+  });
+}
 
 test("removes the partial file when the upload is cancelled", async ({
   page,

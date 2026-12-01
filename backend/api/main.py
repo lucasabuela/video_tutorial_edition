@@ -31,6 +31,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             RecordingConfig.from_env(), create_sessions(engine)
         )
         service.prepare()
+        await service.report_unknown_files()
         app.state.recording_service = service
         yield
     finally:

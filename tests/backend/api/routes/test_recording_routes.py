@@ -1,11 +1,12 @@
 import hashlib
+import logging
 import socket
 import threading
 import time
 from collections.abc import Callable, Iterator
 from datetime import timedelta
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import uvicorn
@@ -141,6 +142,23 @@ def test_video_is_kept_if_only_the_commit_response_is_lost(
     with database.connect() as connection:
         recording_id = connection.scalar(select(RecordingRow.id))
     assert [f.name for f in upload_dir.iterdir()] == [f"{recording_id}.mp4"]
+
+
+def test_startup_reports_unknown_videos_without_deleting_them(
+    upload_dir: Path, valid_video: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with TestClient(app) as client:
+        response = client.post(URL, content=valid_video.read_bytes(), headers=MP4)
+    known = response.json()["id"]
+    unknown = str(uuid4())
+    (upload_dir / f"{unknown}.mp4").write_bytes(b"x")
+
+    with caplog.at_level(logging.WARNING), TestClient(app):
+        pass
+
+    assert unknown in caplog.text
+    assert known not in caplog.text
+    assert {f.stem for f in upload_dir.iterdir()} == {known, unknown}
 
 
 def test_client_file_name_is_never_used(

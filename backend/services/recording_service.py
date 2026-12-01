@@ -99,6 +99,24 @@ class RecordingService:
         for part in self.config.upload_dir.glob("*.part"):
             part.unlink()
 
+    async def report_unknown_files(self) -> None:
+        """Logs the videos that are not in the database, and never deletes them.
+
+        With the wrong database, every video would look unknown.
+        """
+        async with (
+            asyncio.timeout(self.config.database_timeout_seconds),
+            self._sessions() as session,
+        ):
+            known = {str(id) for id in await session.scalars(select(RecordingRow.id))}
+        files = {path.stem for path in self.config.upload_dir.glob("*.mp4")}
+        if unknown := sorted(files - known):
+            logger.warning(
+                "%d videos are not in the database and were kept: %s",
+                len(unknown),
+                ", ".join(unknown),
+            )
+
     async def save(
         self, chunks: AsyncIterator[bytes], declared_size: int | None
     ) -> Recording:

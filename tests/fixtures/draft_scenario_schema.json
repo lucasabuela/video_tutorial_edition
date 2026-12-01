@@ -1,0 +1,41 @@
+{
+  "$comment": "Draft scenario format, until the backend defines it (see docs/decisions/0005-minimal-agent.md).",
+  "type": "object",
+  "properties": {
+    "title": {"type": "string"},
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "start": {"type": "number", "description": "Seconds in the recording."},
+          "end": {"type": "number", "description": "Seconds in the recording."},
+          "title": {"type": "string", "description": "Shown on screen and as a chapter; six words at most."},
+          "text": {"type": "string", "description": "What the step does, in one or two sentences."},
+          "evidence": {
+            "type": "object",
+            "properties": {
+              "segments": {"type": "array", "items": {"type": "integer"}, "description": "Numbers of transcript segments overlapping the step."},
+              "frames": {"type": "array", "items": {"type": "number"}, "description": "Times of frames inside the step, requested with get_frame."}
+            },
+            "required": ["segments", "frames"]
+          }
+        },
+        "required": ["start", "end", "title", "text", "evidence"]
+      }
+    },
+    "speedups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "start": {"type": "number"},
+          "end": {"type": "number"},
+          "factor": {"type": "number", "description": "Greater than 1."}
+        },
+        "required": ["start", "end", "factor"]
+      }
+    }
+  },
+  "required": ["title", "steps", "speedups"]
+}

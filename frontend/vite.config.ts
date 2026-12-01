@@ -10,6 +10,6 @@ export default defineConfig({
     // By default, Vite lets other local services read responses, including the API's.
     cors: false,
     // In development, the frontend and the API share one address, as in production.
-    proxy: { "/api": "http://127.0.0.1:8000" },
+    proxy: { "/api": process.env.TUTOGEN_API_URL ?? "http://127.0.0.1:8000" },
   },
 });

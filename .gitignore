@@ -11,6 +11,9 @@ wheels/
 
 # Frontend
 node_modules/
+frontend/e2e/.tmp/
+frontend/playwright-report/
+frontend/test-results/
 
 # Secrets
 .env

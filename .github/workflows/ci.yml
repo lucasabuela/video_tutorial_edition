@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# A new commit on a pull request replaces its previous run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   python:
     runs-on: ubuntu-latest
@@ -12,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - uses: ./.github/actions/install-ffmpeg
       - run: uv sync --locked
       - run: uv run pytest
 
@@ -45,13 +50,13 @@ jobs:
           cache-dependency-path: |
             frontend/package-lock.json
             tests/frontend/package-lock.json
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - uses: ./.github/actions/install-ffmpeg
       - run: uv sync --locked
       - run: npm ci
         working-directory: frontend
       - run: npm ci
         working-directory: tests/frontend
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps --only-shell chromium
         working-directory: tests/frontend
       - run: npm test
         working-directory: tests/frontend

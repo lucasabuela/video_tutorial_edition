@@ -1,0 +1,19 @@
+name: Install ffmpeg
+description: Installs ffmpeg and ffprobe from a fast Ubuntu package server.
+
+runs:
+  using: composite
+  steps:
+    # GitHub runs jobs on several clouds, each with its own package server. The
+    # AWS one was about 100 times slower. Later apt commands, such as the ones
+    # run by Playwright, also use this list.
+    - name: Choose the Ubuntu package servers
+      shell: bash
+      run: |
+        printf '%s\t%s\n' \
+          http://azure.archive.ubuntu.com/ubuntu/ priority:1 \
+          http://archive.ubuntu.com/ubuntu/ priority:2 \
+          | sudo tee /etc/apt/apt-mirrors.txt
+    - name: Install ffmpeg
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg

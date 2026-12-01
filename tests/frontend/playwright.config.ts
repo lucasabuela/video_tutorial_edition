@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { API_PORT, APP_PORT, RELAY_PORT, UPLOAD_DIR } from "./settings";
+import { API_PORT, APP_PORT, DATABASE_URL, RELAY_PORT, UPLOAD_DIR } from "./settings";
 
 const API_URL = `http://127.0.0.1:${API_PORT}`;
 const APP_URL = `http://localhost:${APP_PORT}`;
@@ -14,11 +14,16 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
-      command: `uv run --no-sync uvicorn backend.api.main:app --port ${API_PORT}`,
+      command:
+        "uv run --no-sync python -m tests.reset_database && " +
+        `uv run --no-sync uvicorn backend.api.main:app --port ${API_PORT}`,
       cwd: "../..",
       url: `${API_URL}/api/health`,
       reuseExistingServer: false,
       env: {
+        // The tests must never use the settings in backend/.env.
+        PYTHON_DOTENV_DISABLED: "1",
+        TUTOGEN_DATABASE_URL: DATABASE_URL,
         TUTOGEN_UPLOAD_DIR: UPLOAD_DIR,
         TUTOGEN_ALLOWED_ORIGINS: `${APP_URL},http://localhost:${RELAY_PORT}`,
       },

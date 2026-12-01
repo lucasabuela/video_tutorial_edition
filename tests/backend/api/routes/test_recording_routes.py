@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine
 
 from backend.api.main import app
 from backend.services.media_service import ProbeUnavailable
@@ -18,7 +19,9 @@ MP4 = {"Content-Type": "video/mp4"}
 
 
 @pytest.fixture
-def upload_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def upload_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, database: Engine
+) -> Path:
     directory = tmp_path / "uploads"
     monkeypatch.setenv("TUTOGEN_UPLOAD_DIR", str(directory))
     monkeypatch.setenv("TUTOGEN_MAX_UPLOAD_BYTES", "1000000")

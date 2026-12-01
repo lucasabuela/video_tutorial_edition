@@ -3,6 +3,17 @@
 ## Before production
 
 - **Abrupt worker shutdown:** how to detect an interrupted job and unlock its project.
+- **Upload access:** authentication, CSRF protection and limits per user are required before any deployment (see [0005](decisions/0005-recording-upload.md)). `TUTOGEN_ALLOWED_ORIGINS` must contain the public address.
+- **Web server:** it must limit the request size and must not save the whole body before sending it to the API (with nginx, `proxy_request_buffering off`).
+- **Several API processes:** they would need shared upload limits and a safe way to delete partial files.
+- **Logo:** permission to use the CentraleSupélec logo.
+
+## Uploads
+
+- MOV files, which macOS screen recordings often use.
+- Resumable uploads, if uploads often fail on the real network.
+- Deleting recordings that are never linked to a project, and detecting duplicates.
+- Default limits, to be adjusted with real recordings.
 
 ## Jobs
 

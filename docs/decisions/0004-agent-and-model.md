@@ -9,7 +9,7 @@ The agent must be able to adapt its analysis without controlling approval or fin
 
 ## Decision
 
-- **Input:** one narrated MP4 and an optional context prompt. Initial limits: 10 minutes (to be adjusted after measurements), French, one speaker. Silent recordings and click logs are out of scope. The prompt gives context; it is not evidence that a step happened.
+- **Input:** one narrated MP4 and an optional context prompt. Initial limits: 5 minutes (to be adjusted after measurements), French, one speaker. Silent recordings and click logs are out of scope. The prompt gives context; it is not evidence that a step happened.
 - **Preprocessing:** code prepares the transcript, audio activity, screen changes and provisional segments. The agent gets an overview and can request details from any part of the recording.
 - **Agent:** a single agent chooses which analyses to run and in what order. The LLM requests tool calls; the runtime checks that they are allowed before running them. The agent can observe, build the draft and test short excerpts. It cannot start preview or final rendering, use a terminal or run arbitrary ffmpeg commands. More agents may be added later if needed.
 - **Files:** each agent job has its own workspace. The agent can write notes there, but changes the draft scenario only through dedicated tools. Inputs, preprocessing results and skills are read-only. It may read saved scenarios and rendered videos to handle feedback, but cannot change them. It cannot access other projects, secrets or the rest of the server. Code enforces these permissions, including against path and link escapes.

@@ -16,13 +16,14 @@ Capstone project P17: generate a video tutorial from a screen recording. The rec
 Diagrams: `docs/ARCHITECTURE.md` and `docs/architecture.excalidraw` (update both together). Decisions: `docs/decisions/`.
 
 - `frontend/`: React, TypeScript and Vite. Accesses everything through the API.
-- `backend/`: `api/` (FastAPI routes) and `services/` (logic independent of HTTP); later `worker/` and `rendering/` (ffmpeg). Will define the scenario format.
+- `backend/`: `api/` (FastAPI, with one module per resource in `api/routes/`) and `services/` (logic independent of HTTP); later `worker/` and `rendering/` (ffmpeg). Will define the scenario format.
 - `agent/`: agent code, to be called by the worker.
 
 Dependency rules, checked by `tests/test_architecture.py`:
 
 - `agent` does not import `backend`.
 - `backend/api` imports neither `agent`, `backend.worker` nor `backend.rendering`.
+- `backend/services` imports neither `backend.api`, `fastapi` nor `starlette`.
 
 When `backend/rendering/` is added, add a rule that it does not import `agent`, `backend.api` or `backend.worker`.
 

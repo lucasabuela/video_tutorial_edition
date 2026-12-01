@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from backend.api import recording_routes
+from backend.api.routes import health_routes, recording_routes
 from backend.services.recording_service import RecordingConfig, RecordingService
 
 
@@ -18,9 +18,5 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="tutogen", lifespan=lifespan)
+app.include_router(health_routes.router)
 app.include_router(recording_routes.router)
-
-
-@app.get("/api/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}

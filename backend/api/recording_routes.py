@@ -6,8 +6,8 @@ from fastapi import APIRouter, Request, status
 from fastapi.responses import JSONResponse
 from starlette.requests import ClientDisconnect
 
-from backend.media_service import InvalidVideo, ProbeUnavailable
-from backend.recording_service import Recording, RecordingService, UploadRejected
+from backend.services.media_service import InvalidVideo, ProbeUnavailable
+from backend.services.recording_service import Recording, RecordingService, UploadRejected
 
 logger = logging.getLogger(__name__)
 

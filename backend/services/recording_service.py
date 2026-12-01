@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import BinaryIO
 from uuid import uuid4
 
-from backend.media_service import check_video
+from backend.services.media_service import check_video
 
 ENV_PREFIX = "TUTOGEN_"
 WRITE_BUFFER_BYTES = 1024 * 1024
@@ -26,7 +26,7 @@ WRITE_BUFFER_BYTES = 1024 * 1024
 class RecordingConfig:
     """Each field can be set with `TUTOGEN_<FIELD>`, e.g. `TUTOGEN_UPLOAD_DIR`."""
 
-    upload_dir: Path = Path(__file__).resolve().parents[1] / "data" / "uploads"
+    upload_dir: Path = Path(__file__).resolve().parents[2] / "data" / "uploads"
     max_upload_bytes: int = 1_000_000_000
     max_duration_seconds: float = 300
     max_concurrent_uploads: int = 2

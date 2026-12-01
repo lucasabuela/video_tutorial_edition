@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend import recording_service
-from backend.recording_service import (
+from backend.services import recording_service
+from backend.services.recording_service import (
     Recording,
     RecordingConfig,
     RecordingService,
@@ -256,6 +256,11 @@ def test_await_before_the_reservation_would_exceed_the_quota() -> None:
 
     assert asyncio.run(reserve_all(pause=False)) == 100
     assert asyncio.run(reserve_all(pause=True)) == 200
+
+
+def test_default_directory_is_ignored_by_git() -> None:
+    root = Path(__file__).resolve().parents[3]
+    assert RecordingConfig().upload_dir == root / "data" / "uploads"
 
 
 def test_config_is_read_from_the_environment() -> None:

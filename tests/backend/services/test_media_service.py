@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.media_service import InvalidVideo, ProbeUnavailable, check_video
+from backend.services.media_service import InvalidVideo, ProbeUnavailable, check_video
 
 VIDEO = ("-f", "lavfi", "-i", "testsrc=duration=1:size=160x120:rate=10")
 AUDIO = ("-f", "lavfi", "-i", "sine=duration=1")

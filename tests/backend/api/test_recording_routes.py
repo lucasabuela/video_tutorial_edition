@@ -10,8 +10,8 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from backend.api.main import app
-from backend.media_service import ProbeUnavailable
-from backend.recording_service import UploadRejected
+from backend.services.media_service import ProbeUnavailable
+from backend.services.recording_service import UploadRejected
 
 URL = "/api/recordings"
 MP4 = {"Content-Type": "video/mp4"}

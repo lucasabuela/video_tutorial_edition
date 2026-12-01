@@ -12,6 +12,11 @@ wheels/
 # Frontend
 node_modules/
 
+# Browser tests
+tests/frontend/.tmp/
+tests/frontend/playwright-report/
+tests/frontend/test-results/
+
 # Secrets
 .env
 

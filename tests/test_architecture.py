@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN = {
     "agent": {"backend"},
     "backend/api": {"agent", "backend.worker", "backend.rendering"},
+    "backend/services": {"backend.api", "fastapi", "starlette"},
 }
 
 
@@ -63,6 +64,8 @@ def test_package_boundaries(directory: str) -> None:
         ("from agent import runtime", "backend.api", "backend/api"),
         ("from ..worker import run", "backend.api", "backend/api"),
         ("from .. import rendering", "backend.api", "backend/api"),
+        ("from ..api import main", "backend.services", "backend/services"),
+        ("from fastapi import Request", "backend.services", "backend/services"),
     ],
 )
 def test_forbidden_imports_are_detected(

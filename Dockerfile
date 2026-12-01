@@ -1,9 +1,12 @@
+# The API image and CI use these same files. The digest fixes their exact content.
+FROM mwader/static-ffmpeg:8.0@sha256:415a41fa3167b890b9703d20bd0f00bf1e9dab8a4b6c27fef1445b2bf5f1ab4a AS static-ffmpeg
+
+FROM scratch AS ffmpeg
+COPY --from=static-ffmpeg /ffmpeg /ffprobe /
+
 FROM python:3.13-slim
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
-
+COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
 COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
 
 ENV UV_COMPILE_BYTECODE=1 \

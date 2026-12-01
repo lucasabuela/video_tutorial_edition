@@ -29,6 +29,7 @@ docker run --rm tutogen
 
 ## Documentation
 
+- [`POC/README.md`](POC/README.md): POC tools installation.
 - `docs/fiche_description_initiale_fournie.md`: project description (in French).
 - `docs/scenario_format.md`: scenario format.
 - `docs/evaluation_protocol.md`: evaluation protocol.

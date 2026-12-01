@@ -37,7 +37,7 @@ chaque rendu. Si le plan change après sa validation, le soumettre à nouveau.
   Jamais pour le montage.
 - **`whisper-cli`** : transcription locale, langue `fr`, modèle
   `~/.cache/whisper.cpp/ggml-large-v3-turbo-q5_0.bin`.
-- Kinocut doit utiliser `/opt/homebrew/opt/ffmpeg-full/bin` (nécessaire pour `drawtext`).
+- Kinocut doit utiliser un FFmpeg avec `drawtext` (installation : voir `README.md`).
   `video_doctor` ne permet pas de le vérifier : contrôler le `PATH` de son processus si le texte échoue.
 
 ### Pièges de Kinocut 2.2.0 (vérifiés par des tests ou dans son code)
@@ -122,6 +122,6 @@ et ce qui reste à vérifier. Seul l'utilisateur peut juger le rythme.
 
 ## Confidentialité et droits
 
-- La transcription se fait en local, mais Claude lit le texte et les images, traités hors du Mac.
+- La transcription se fait en local, mais Claude lit le texte et les images, traités hors de la machine.
   N'envoyer les médias à aucun autre service.
 - Ne jamais publier une vidéo. Pouvoir la télécharger ne donne pas le droit de la republier.

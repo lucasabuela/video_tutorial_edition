@@ -1,4 +1,4 @@
-# Development database. The API still runs with uv (see README.md).
+# Development database. The API still runs with uv (see backend/README.md).
 name: tutogen
 
 services:

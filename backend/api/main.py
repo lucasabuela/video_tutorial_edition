@@ -8,7 +8,7 @@ from fastapi import FastAPI
 
 from backend.api.origin_check import OriginCheckMiddleware
 from backend.api.routes import health_routes, recording_routes
-from backend.database.engine import create_engine, database_url
+from backend.database.engine import create_engine, create_sessions, database_url
 from backend.database.schema_version import check_schema_version
 from backend.env_file import load_env_file
 from backend.services.recording_service import RecordingConfig, RecordingService
@@ -27,7 +27,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = create_engine(database_url())
     try:
         await check_schema_version(engine)
-        service = RecordingService(RecordingConfig.from_env())
+        service = RecordingService(
+            RecordingConfig.from_env(), create_sessions(engine)
+        )
         service.prepare()
         app.state.recording_service = service
         yield

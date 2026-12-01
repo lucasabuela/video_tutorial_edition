@@ -1,4 +1,4 @@
-"""Receives recordings and stores them on disk.
+"""Receives recordings. Videos go on disk, and everything else in the database.
 
 Limits are tracked in memory, and leftover files are removed at startup: only
 one API process may use an upload directory.
@@ -7,6 +7,7 @@ one API process may use an upload directory.
 import asyncio
 import errno
 import hashlib
+import logging
 import os
 import shutil
 from collections.abc import AsyncIterator, Iterator, Mapping
@@ -14,9 +15,22 @@ from contextlib import contextmanager
 from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import BinaryIO
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+from sqlalchemy import select
+from sqlalchemy.exc import (
+    DBAPIError,
+    InterfaceError,
+    OperationalError,
+    SQLAlchemyError,
+)
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
+from backend.database.engine import Sessions
+from backend.database.models import ProjectRow, RecordingRow
 from backend.services.media_service import check_video
+
+logger = logging.getLogger(__name__)
 
 ENV_PREFIX = "TUTOGEN_"
 WRITE_BUFFER_BYTES = 1024 * 1024
@@ -36,6 +50,9 @@ class RecordingConfig:
     idle_timeout_seconds: float = 30
     upload_timeout_seconds: float = 30 * 60
     probe_timeout_seconds: float = 10
+    # For each database operation. Closing a connection that no longer responds
+    # can take longer.
+    database_timeout_seconds: float = 10
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "RecordingConfig":
@@ -53,13 +70,17 @@ class RecordingConfig:
 @dataclass(frozen=True)
 class Recording:
     id: str
+    project_id: str
     size_bytes: int
     sha256: str
     duration_seconds: float
 
 
 class UploadRejected(Exception):
-    """The upload breaks a limit. `code` is sent to the frontend."""
+    """The upload breaks a limit or could not be saved.
+
+    `code` is sent to the frontend.
+    """
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -67,8 +88,9 @@ class UploadRejected(Exception):
 
 
 class RecordingService:
-    def __init__(self, config: RecordingConfig) -> None:
+    def __init__(self, config: RecordingConfig, sessions: Sessions) -> None:
         self.config = config
+        self._sessions = sessions
         self._active_uploads = 0
 
     def prepare(self) -> None:
@@ -80,9 +102,15 @@ class RecordingService:
     async def save(
         self, chunks: AsyncIterator[bytes], declared_size: int | None
     ) -> Recording:
-        """Stores a recording. It only gets its `.mp4` name once checked."""
+        """Stores a recording and creates its project.
+
+        The video only gets its `.mp4` name once checked.
+        """
         if declared_size is not None and declared_size > self.config.max_upload_bytes:
             raise UploadRejected("file_too_large")
+        # Avoids receiving a whole video that could not be saved. This `await`
+        # must stay before `_reserve_space`.
+        await self._check_database()
 
         try:
             with self._reserve_space():
@@ -91,6 +119,17 @@ class RecordingService:
             if error.errno in (errno.ENOSPC, errno.EDQUOT):
                 raise UploadRejected("storage_full") from error
             raise
+
+    async def _check_database(self) -> None:
+        try:
+            async with (
+                asyncio.timeout(self.config.database_timeout_seconds),
+                self._sessions() as session,
+            ):
+                await session.execute(select(1))
+        except (SQLAlchemyError, OSError) as error:
+            logger.exception("Cannot use the database")
+            raise UploadRejected(_database_error_code(error)) from error
 
     @contextmanager
     def _reserve_space(self) -> Iterator[None]:
@@ -144,10 +183,63 @@ class RecordingService:
                 max_duration_seconds=config.max_duration_seconds,
                 timeout_seconds=config.probe_timeout_seconds,
             )
-            await asyncio.to_thread(_publish, part, part.with_suffix(".mp4"))
+            final = part.with_suffix(".mp4")
+            await asyncio.to_thread(_publish, part, final)
         finally:
             part.unlink(missing_ok=True)
-        return Recording(recording_id, size, sha256, duration)
+
+        recording = Recording(recording_id, str(uuid4()), size, sha256, duration)
+        await self._save_rows(recording, final)
+        return recording
+
+    async def _save_rows(self, recording: Recording, video: Path) -> None:
+        """Adds the recording and its project in one transaction.
+
+        The video is already in place: a crash can leave a video without rows,
+        but never rows without their video. If the connection is lost during
+        COMMIT, PostgreSQL may have saved the rows, so the video must be kept.
+        """
+        commit_started = False
+        try:
+            async with (
+                asyncio.timeout(self.config.database_timeout_seconds),
+                self._sessions() as session,
+            ):
+                recording_id = UUID(recording.id)
+                session.add(
+                    RecordingRow(
+                        id=recording_id,
+                        size_bytes=recording.size_bytes,
+                        sha256=recording.sha256,
+                        duration_seconds=recording.duration_seconds,
+                    )
+                )
+                # The project refers to this row, so it must be inserted first.
+                await session.flush()
+                session.add(
+                    ProjectRow(
+                        id=UUID(recording.project_id), recording_id=recording_id
+                    )
+                )
+                # Sends every INSERT now: after this, only COMMIT can fail.
+                await session.flush()
+                commit_started = True
+                await session.commit()
+        # Also handles a cancelled request, which is not an `Exception`.
+        except BaseException as error:
+            if commit_started:
+                logger.exception(
+                    "Recording %s may not be in the database: its video was kept",
+                    recording.id,
+                )
+                code = "upload_result_unknown"
+            else:
+                logger.exception("Recording %s was not saved", recording.id)
+                video.unlink(missing_ok=True)
+                code = _database_error_code(error)
+            if isinstance(error, (SQLAlchemyError, OSError)):
+                raise UploadRejected(code) from error
+            raise
 
     async def _write(
         self, chunks: AsyncIterator[bytes], file: BinaryIO
@@ -195,6 +287,15 @@ class RecordingService:
             if chunk is None:
                 return
             yield chunk
+
+
+def _database_error_code(error: BaseException) -> str:
+    """Separates a database that cannot be reached from a bug, such as a bad value."""
+    # `OSError` includes the `TimeoutError` raised by `asyncio.timeout`.
+    unavailable = isinstance(
+        error, (OperationalError, InterfaceError, PoolTimeoutError, OSError)
+    ) or (isinstance(error, DBAPIError) and error.connection_invalidated)
+    return "database_unavailable" if unavailable else "storage_error"
 
 
 def _flush_to_disk(file: BinaryIO) -> None:

@@ -25,6 +25,9 @@ STATUS_BY_CODE = {
     "storage_error": status.HTTP_500_INTERNAL_SERVER_ERROR,
     "video_check_unavailable": status.HTTP_500_INTERNAL_SERVER_ERROR,
     "too_many_uploads": status.HTTP_503_SERVICE_UNAVAILABLE,
+    "database_unavailable": status.HTTP_503_SERVICE_UNAVAILABLE,
+    # The video and its project may have been saved.
+    "upload_result_unknown": status.HTTP_503_SERVICE_UNAVAILABLE,
     "storage_full": status.HTTP_507_INSUFFICIENT_STORAGE,
 }
 

@@ -18,6 +18,21 @@ jobs:
     name: Backend tests (pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        # Same version and password as compose.yaml.
+        image: postgres:18
+        env:
+          POSTGRES_USER: tutogen
+          POSTGRES_PASSWORD: tutogen
+          POSTGRES_DB: tutogen
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U tutogen -d tutogen"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     steps:
       - name: Get the code
         uses: actions/checkout@v5
@@ -62,6 +77,21 @@ jobs:
     name: Browser tests (Playwright + real API)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        # Same version and password as compose.yaml.
+        image: postgres:18
+        env:
+          POSTGRES_USER: tutogen
+          POSTGRES_PASSWORD: tutogen
+          POSTGRES_DB: tutogen
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U tutogen -d tutogen"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     steps:
       - name: Get the code
         uses: actions/checkout@v5
@@ -113,6 +143,23 @@ jobs:
     name: API image (Docker)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        # Same version and password as compose.yaml.
+        image: postgres:18
+        env:
+          POSTGRES_USER: tutogen
+          POSTGRES_PASSWORD: tutogen
+          POSTGRES_DB: tutogen
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U tutogen -d tutogen"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      TUTOGEN_DATABASE_URL: postgresql+psycopg://tutogen:tutogen@localhost:5432/tutogen
     steps:
       - name: Get the code
         uses: actions/checkout@v5
@@ -120,8 +167,13 @@ jobs:
       - name: Build the API image
         run: docker build -t tutogen .
 
+      # The host network lets the containers reach PostgreSQL on localhost.
+      - name: Run the migrations with the image
+        run: docker run --rm --network host -e TUTOGEN_DATABASE_URL tutogen uv run --no-sync alembic upgrade head
+
+      # No --rm: the logs must remain available if the API stops.
       - name: Start the API
-        run: docker run --rm -d --name tutogen -p 8000:8000 tutogen
+        run: docker run -d --name tutogen --network host -e TUTOGEN_DATABASE_URL tutogen
 
       - name: Check that the API responds
         run: curl --fail --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/api/health
@@ -130,3 +182,7 @@ jobs:
         run: |
           docker exec tutogen ffmpeg -version
           docker exec tutogen ffprobe -version
+
+      - name: Show the API logs if a step failed
+        if: failure()
+        run: docker logs tutogen

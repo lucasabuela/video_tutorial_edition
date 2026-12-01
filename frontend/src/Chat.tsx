@@ -1,4 +1,11 @@
-import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  type CSSProperties,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { checkFile, type Recording, UploadError, uploadRecording } from "./api/recordings";
 import logoInverted from "./assets/centralesupelec-logo-inverted.png";
@@ -33,6 +40,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   upload_timeout: "L’envoi a pris trop de temps.",
   incomplete_upload: "La vidéo n’a pas été reçue en entier.",
   server_unavailable: "Le serveur ne répond pas. Réessayez dans quelques instants.",
+  origin_not_allowed: "Le serveur n’accepte pas les envois depuis cette adresse.",
   network_error: "La connexion au serveur a été interrompue.",
   cancelled: "Envoi annulé.",
 };
@@ -40,6 +48,7 @@ const DEFAULT_ERROR_MESSAGE = "Une erreur est survenue pendant l’envoi.";
 
 /** Sending the same file again cannot fix these errors. */
 const PERMANENT_ERRORS = new Set([
+  "origin_not_allowed",
   "unsupported_media_type",
   "empty_file",
   "file_too_large",
@@ -194,13 +203,17 @@ function UploadMessages({ upload, canRetry, onCancel, onRetry }: UploadMessagesP
     <>
       <div className="message user">
         <FileName file={file} />
+        {/* Stays visible once the upload is done. */}
+        {state.step !== "failed" && (
+          <ProgressBar
+            progress={state.step === "sending" ? state.progress : 1}
+            done={state.step === "done"}
+          />
+        )}
         {state.step === "sending" && (
-          <>
-            <ProgressBar progress={state.progress} />
-            <button className="link-button" type="button" onClick={onCancel}>
-              Annuler l’envoi
-            </button>
-          </>
+          <button className="link-button" type="button" onClick={onCancel}>
+            Annuler l’envoi
+          </button>
         )}
       </div>
       {/* Always present, so that screen readers announce its changes. */}
@@ -244,11 +257,12 @@ function FileName({ file }: { file: File }) {
   );
 }
 
-function ProgressBar({ progress }: { progress: number }) {
+function ProgressBar({ progress, done }: { progress: number; done: boolean }) {
   const displayed = displayedProgress(progress);
   const percent = Math.floor(displayed * 100);
+  const style = { "--progress": displayed } as CSSProperties;
   return (
-    <div className="progress">
+    <div className={done ? "progress done" : "progress"} style={style}>
       <div
         className="progress-track"
         role="progressbar"
@@ -257,7 +271,7 @@ function ProgressBar({ progress }: { progress: number }) {
         aria-valuemax={100}
         aria-valuenow={percent}
       >
-        <div className="progress-fill" style={{ transform: `scaleX(${displayed})` }} />
+        <div className="progress-fill" />
       </div>
       <span className="progress-percent">{percent} %</span>
     </div>

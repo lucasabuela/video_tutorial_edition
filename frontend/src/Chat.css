@@ -174,9 +174,21 @@ p {
   height: 100%;
   overflow: hidden;
   background: var(--action);
+  transform: scaleX(var(--progress));
   transform-origin: left;
-  /* Fills the gaps between two progress events. */
-  transition: transform 250ms linear;
+  /* Fills the gaps between two progress events, and keeps fast uploads visible. */
+  transition: transform 600ms var(--ease);
+}
+
+/* Starts from 0 even if the file is sent before the bar is first displayed. */
+@starting-style {
+  .progress-fill {
+    transform: scaleX(0);
+  }
+}
+
+.done .progress-fill::after {
+  display: none;
 }
 
 .progress-fill::after {

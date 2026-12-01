@@ -1,0 +1,374 @@
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#f7f9fa, #10181c);
+  --surface: light-dark(#ffffff, #18232a);
+  --tint: light-dark(#f3e8ee, #3b2432);
+  --ink: light-dark(#1f3038, #e6edf0);
+  --muted: light-dark(#56646b, #a3b2ba);
+  --line: color-mix(in srgb, var(--ink) 15%, transparent);
+  --line-strong: color-mix(in srgb, var(--ink) 50%, transparent);
+  /* The plum of the CentraleSupélec logo, lighter in the dark theme. */
+  --action: light-dark(#62003b, #d6a6bd);
+  --on-action: light-dark(#ffffff, #2a0a1c);
+  --danger: light-dark(#a62b21, #ffa198);
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 20px;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+p {
+  margin: 0;
+}
+
+/* Layout: the header, messages and composer share the same left and right edges. */
+
+.chat {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100dvh;
+}
+
+.chat-header,
+.messages,
+.composer {
+  padding-inline: max(var(--s-5), calc((100% - 720px) / 2));
+}
+
+.chat-header {
+  display: flex;
+  gap: var(--s-4);
+  align-items: center;
+  justify-content: space-between;
+  padding-block: var(--s-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.4;
+}
+
+.logo {
+  display: block;
+  width: auto;
+  height: 48px;
+}
+
+/* Messages */
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding-block: var(--s-6);
+  overflow-y: auto;
+}
+
+.message {
+  width: fit-content;
+  max-width: min(100%, 480px);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-lg);
+}
+
+.system {
+  border: 1px solid var(--line);
+  border-bottom-left-radius: var(--s-1);
+  background: var(--surface);
+}
+
+.user {
+  align-self: flex-end;
+  border-bottom-right-radius: var(--s-1);
+  background: var(--tint);
+}
+
+.status:empty {
+  display: none;
+}
+
+.success span {
+  color: var(--action);
+  font-weight: 700;
+}
+
+.failure p {
+  color: var(--danger);
+}
+
+.checking {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.file {
+  display: flex;
+  gap: var(--s-3);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.file-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-size {
+  flex: none;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Progress */
+
+.progress {
+  display: flex;
+  gap: var(--s-3);
+  align-items: center;
+  width: 360px;
+  max-width: 100%;
+  margin-top: var(--s-3);
+}
+
+.progress-track {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--s-1);
+  background: color-mix(in srgb, var(--action) 24%, transparent);
+}
+
+.progress-fill {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: var(--action);
+  transform-origin: left;
+  /* Fills the gaps between two progress events. */
+  transition: transform 250ms linear;
+}
+
+.progress-fill::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 255 255 / 45%),
+    transparent
+  );
+  content: "";
+  animation: shine 1.2s linear infinite;
+}
+
+.progress-percent {
+  min-width: 48px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Composer */
+
+.composer {
+  padding-block: var(--s-4) calc(var(--s-4) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.composer-row {
+  display: flex;
+  gap: var(--s-3);
+  align-items: center;
+}
+
+.chosen-file {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.chosen-file .file-name {
+  color: var(--ink);
+}
+
+.composer-error {
+  margin-top: var(--s-2);
+  color: var(--danger);
+}
+
+/* Buttons: one filled action, one outlined style and one text style. */
+
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--s-5);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: var(--action);
+  color: var(--on-action);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 120ms var(--ease),
+    border-color 120ms var(--ease),
+    transform 120ms var(--ease);
+}
+
+.secondary {
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--ink);
+}
+
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: calc(-1 * var(--s-2));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button:not(:disabled):hover {
+    background: color-mix(in srgb, var(--action) 86%, var(--ink));
+    transform: translateY(-1px);
+  }
+
+  .secondary:not(:disabled):hover {
+    border-color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+
+  .link-button:not(:disabled):hover {
+    text-decoration-color: currentcolor;
+  }
+}
+
+.button:not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+  transition-duration: 90ms;
+}
+
+button:focus-visible,
+.button:has(:focus-visible) {
+  border-radius: var(--r-sm);
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@keyframes shine {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@media (max-width: 639px) {
+  .chat-header,
+  .messages,
+  .composer {
+    padding-inline: var(--s-4);
+  }
+
+  .logo {
+    height: 40px;
+  }
+
+  .messages {
+    padding-block: var(--s-5);
+  }
+
+  .composer-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .chosen-file {
+    flex: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button,
+  .progress-fill {
+    transition: none;
+  }
+
+  .button:not(:disabled):hover,
+  .button:not(:disabled):active {
+    transform: none;
+  }
+
+  .checking {
+    animation: none;
+  }
+
+  .progress-fill::after {
+    display: none;
+  }
+}

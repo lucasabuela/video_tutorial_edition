@@ -30,7 +30,6 @@
 ## Consequences
 
 - Compared with 0004, this version drops: audio activity and provisional segments from preprocessing; the workspace and its notes; excerpt tests; skills; reading rendered videos to handle feedback (a revision sees only the latest version and the comment).
-- The diagrams in [`ARCHITECTURE.md`](../ARCHITECTURE.md) and `architecture.excalidraw` still show preprocessing, skills and MCP tools inside the agent. They must be updated.
 - Speech cuts are implicit in the draft format, whereas [0002](0002-scenario-and-rendering.md) requires the user to accept each one. The format must make them explicit before review is implemented.
 - The comparison with a fixed pipeline required by 0004 needs a small corpus of raw recordings annotated with step boundaries. It is not part of the agent's code.
 - The agent depends on Aristote's availability and quotas, which are managed by CentraleSupélec's IT department and not documented.

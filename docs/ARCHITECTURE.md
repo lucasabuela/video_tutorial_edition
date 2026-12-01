@@ -8,28 +8,29 @@ flowchart TB
     frontend["Frontend<br/>React"]
 
     subgraph backend["Backend"]
-        worker["Worker<br/>+ ffmpeg rendering"]
+        worker["Worker<br/>+ preprocessing<br/>+ ffmpeg rendering"]
         api["API (FastAPI)<br/>auth + permissions"]
     end
 
     storage[("Storage<br/>PostgreSQL: data + job queue<br/>Video files")]
 
     subgraph agentbox["Agent"]
-        agent["Agent runtime + preprocessing<br/>(in the worker container)"]
-        skills{{"Skills<br/>(read-only)"}}
-        mcp{{"Allowed<br/>MCP tools"}}
+        agent["Agent runtime<br/>(in the worker container)"]
+        prompt{{"System prompt<br/>(read-only)"}}
+        tools{{"Checked tools:<br/>get_frame,<br/>submit_scenario"}}
     end
 
-    llm{{"LLM provider<br/>(replaceable)"}}
+    llm{{"LLM provider<br/>(replaceable)<br/>OpenAI-compatible:<br/>Aristote"}}
 
     user -->|"MP4, context, edits,<br/>comments, approval"| frontend
     frontend -->|"progress, scenario,<br/>preview, final MP4"| user
     frontend <-->|"HTTP /api"| api
-    worker <-->|"input, proposed scenario"| agent
+    worker -->|"inputs, frames"| agent
+    agent -->|"proposed scenario, history"| worker
     worker <-->|"jobs, results, videos"| storage
     api <-->|"data, new jobs, videos"| storage
-    agent -->|"reads"| skills
-    agent <--> mcp
+    agent -->|"reads"| prompt
+    agent <--> tools
     agent <--> llm
 
     classDef human fill:#a5d8ff,stroke:#1971c2,color:#1e1e1e
@@ -40,7 +41,7 @@ flowchart TB
     class user,frontend human
     class agent runtime
     class llm external
-    class storage,skills,mcp data
+    class storage,prompt,tools data
     class api,worker system
 ```
 
@@ -50,9 +51,9 @@ flowchart TB
 %%{init: {'flowchart': {'subGraphTitleMargin': {'top': 5, 'bottom': 25}, 'wrappingWidth': 500}}}%%
 flowchart TB
     user["User<br/>MP4 + context"]
+    prep["Preprocessing by code<br/>transcript, screen changes"]
 
     subgraph propose["Agent"]
-        prep["Preprocessing<br/>transcript, audio, images"]
         agent["Agent<br/>writes or revises the scenario"]
     end
 

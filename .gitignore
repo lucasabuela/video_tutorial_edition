@@ -19,3 +19,9 @@ data/*
 data/eval/*
 !data/eval/manifest.*
 !data/eval/annotations/
+
+# macOS
+.DS_Store
+
+# POC: temporary editing files
+POC/videos/*/work/

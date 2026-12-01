@@ -1,0 +1,266 @@
+{
+  "schema_version": 1,
+  "name": "regressi-apercu",
+  "sources": {
+    "video": {
+      "path": "source.mp4"
+    },
+    "card1": {
+      "path": "work/card1-sfx.mp4"
+    },
+    "card2": {
+      "path": "work/card2-sfx.mp4"
+    },
+    "card3": {
+      "path": "work/card3-sfx.mp4"
+    }
+  },
+  "steps": [
+    {
+      "id": "accroche",
+      "op": "trim",
+      "inputs": {
+        "src": "@sources.video"
+      },
+      "params": {
+        "start": 215.8,
+        "end": 223.9
+      },
+      "output": "@work/accroche.mp4"
+    },
+    {
+      "id": "accroche_t1",
+      "op": "add_text",
+      "inputs": {
+        "src": "@work/accroche.mp4"
+      },
+      "params": {
+        "text": "Objectif : modéliser vos données",
+        "position": {
+          "x_pct": 0.72,
+          "y_pct": 0.83
+        },
+        "size": 32,
+        "color": "#14213D",
+        "shadow": false,
+        "start_time": 0.5,
+        "duration": 6.5,
+        "crf": 16
+      },
+      "output": "@work/accroche_t1.mp4"
+    },
+    {
+      "id": "intro",
+      "op": "trim",
+      "inputs": {
+        "src": "@sources.video"
+      },
+      "params": {
+        "start": 0.2,
+        "end": 13.6
+      },
+      "output": "@work/intro.mp4"
+    },
+    {
+      "id": "saisie",
+      "op": "trim",
+      "inputs": {
+        "src": "@sources.video"
+      },
+      "params": {
+        "start": 13.6,
+        "end": 80.7
+      },
+      "output": "@work/saisie.mp4"
+    },
+    {
+      "id": "saisie_t1",
+      "op": "add_text",
+      "inputs": {
+        "src": "@work/saisie.mp4"
+      },
+      "params": {
+        "text": "Fichier › Nouveau › Clavier",
+        "position": {
+          "x_pct": 0.5,
+          "y_pct": 0.86
+        },
+        "size": 32,
+        "color": "#14213D",
+        "shadow": false,
+        "start_time": 7.0,
+        "duration": 5.0,
+        "crf": 16
+      },
+      "output": "@work/saisie_t1.mp4"
+    },
+    {
+      "id": "saisie_t2",
+      "op": "add_text",
+      "inputs": {
+        "src": "@work/saisie_t1.mp4"
+      },
+      "params": {
+        "text": "Variable : change · Paramètre : fixe",
+        "position": {
+          "x_pct": 0.5,
+          "y_pct": 0.86
+        },
+        "size": 32,
+        "color": "#14213D",
+        "shadow": false,
+        "start_time": 26.4,
+        "duration": 5.0,
+        "crf": 16
+      },
+      "output": "@work/saisie_t2.mp4"
+    },
+    {
+      "id": "graphe1",
+      "op": "trim",
+      "inputs": {
+        "src": "@sources.video"
+      },
+      "params": {
+        "start": 80.8,
+        "end": 115.7
+      },
+      "output": "@work/graphe1.mp4"
+    },
+    {
+      "id": "graphe1_t1",
+      "op": "add_text",
+      "inputs": {
+        "src": "@work/graphe1.mp4"
+      },
+      "params": {
+        "text": "Auto : affiche tous les points",
+        "position": {
+          "x_pct": 0.78,
+          "y_pct": 0.83
+        },
+        "size": 32,
+        "color": "#14213D",
+        "shadow": false,
+        "start_time": 8.1,
+        "duration": 4.5,
+        "crf": 16
+      },
+      "output": "@work/graphe1_t1.mp4"
+    },
+    {
+      "id": "graphe1_t2",
+      "op": "add_text",
+      "inputs": {
+        "src": "@work/graphe1_t1.mp4"
+      },
+      "params": {
+        "text": "Coord. : choisir les axes",
+        "position": {
+          "x_pct": 0.78,
+          "y_pct": 0.83
+        },
+        "size": 32,
+        "color": "#14213D",
+        "shadow": false,
+        "start_time": 19.7,
+        "duration": 4.5,
+        "crf": 16
+      },
+      "output": "@work/graphe1_t2.mp4"
+    },
+    {
+      "id": "graphe2",
+      "op": "trim",
+      "inputs": {
+        "src": "@sources.video"
+      },
+      "params": {
+        "start": 121.1,
+        "end": 141.1
+      },
+      "output": "@work/graphe2.mp4"
+    },
+    {
+      "id": "modele",
+      "op": "trim",
+      "inputs": {
+        "src": "@sources.video"
+      },
+      "params": {
+        "start": 141.1,
+        "end": 224.5
+      },
+      "output": "@work/modele.mp4"
+    },
+    {
+      "id": "modele_t1",
+      "op": "add_text",
+      "inputs": {
+        "src": "@work/modele.mp4"
+      },
+      "params": {
+        "text": "Bouton Ajuster : à ne pas oublier",
+        "position": {
+          "x_pct": 0.76,
+          "y_pct": 0.83
+        },
+        "size": 32,
+        "color": "#14213D",
+        "shadow": false,
+        "start_time": 31.3,
+        "duration": 4.6,
+        "crf": 16
+      },
+      "output": "@work/modele_t1.mp4"
+    },
+    {
+      "id": "modele_t2",
+      "op": "add_text",
+      "inputs": {
+        "src": "@work/modele_t1.mp4"
+      },
+      "params": {
+        "text": "Options › Affichage",
+        "position": {
+          "x_pct": 0.78,
+          "y_pct": 0.83
+        },
+        "size": 32,
+        "color": "#14213D",
+        "shadow": false,
+        "start_time": 61.1,
+        "duration": 5.0,
+        "crf": 16
+      },
+      "output": "@work/modele_t2.mp4"
+    },
+    {
+      "id": "join",
+      "op": "merge",
+      "inputs": {
+        "srcs": [
+          "@work/accroche_t1.mp4",
+          "@work/intro.mp4",
+          "@sources.card1",
+          "@work/saisie_t2.mp4",
+          "@sources.card2",
+          "@work/graphe1_t2.mp4",
+          "@work/graphe2.mp4",
+          "@sources.card3",
+          "@work/modele_t2.mp4"
+        ]
+      },
+      "params": {
+        "transition": "fade",
+        "transition_duration": 0.1
+      },
+      "output": "@outputs.joined"
+    }
+  ],
+  "outputs": {
+    "joined": {
+      "path": "work/joined.mp4"
+    }
+  }
+}

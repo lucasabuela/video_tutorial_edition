@@ -31,3 +31,5 @@
 ## To confirm with Margot Roussat
 
 - Pilot procedures, rights to the recorded interfaces, GPU booking and the definition of a "sovereign" model.
+- Does the video include sound ?
+- Does it include keyboards events (clicks) ?

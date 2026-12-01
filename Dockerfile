@@ -12,10 +12,11 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 
 # Dependencies first, to benefit from layer caching.
-COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --locked --no-dev --no-install-project
-
-COPY src/ src/
+COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev
 
-CMD ["uv", "run", "--no-dev", "tutogen"]
+COPY agent/ agent/
+COPY backend/ backend/
+
+# Shared image: the API runs by default; the future worker will use another command.
+CMD ["uv", "run", "--no-sync", "uvicorn", "backend.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

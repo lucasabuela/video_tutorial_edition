@@ -1,62 +1,76 @@
-"""Checks the dependency rules between packages described in CLAUDE.md."""
+"""Checks the dependency rules described in CLAUDE.md."""
 
 import ast
-import importlib
 from pathlib import Path
 
 import pytest
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "tutogen"
+ROOT = Path(__file__).resolve().parents[1]
 
-PACKAGES = [
-    "scenario",
-    "analysis",
-    "generation",
-    "editing",
-    "pipeline",
-    "interface",
-    "evaluation",
-]
-
-# Package -> tutogen packages it must not import.
+# Directory -> modules its code must not import.
 FORBIDDEN = {
-    "scenario": set(PACKAGES) - {"scenario"},
-    "analysis": {"generation", "editing", "pipeline", "interface"},
-    "generation": {"editing", "pipeline", "interface"},
-    "editing": {"analysis", "generation", "pipeline", "interface"},
+    "agent": {"backend"},
+    "backend/api": {"agent", "backend.worker", "backend.rendering"},
 }
 
 
-def imported_tutogen_packages(path: Path) -> set[str]:
-    """Returns the tutogen subpackages imported by a source file."""
-    module_parts = path.relative_to(SRC.parent).with_suffix("").parts
+def imported_modules(source: str, package: str) -> set[str]:
+    """Returns the absolute names of the modules imported by a source file.
+
+    `package` is the dotted name of the package containing the file.
+    """
     imported = set()
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
-            candidates = [alias.name for alias in node.names]
+            imported.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
             if node.level:
-                base = ".".join(module_parts[: -node.level])
-                base = f"{base}.{node.module}" if node.module else base
-            else:
-                base = node.module or ""
-            candidates = [base, *(f"{base}.{alias.name}" for alias in node.names)]
-        else:
-            continue
-        for candidate in candidates:
-            parts = candidate.split(".")
-            if parts[0] == "tutogen" and len(parts) > 1:
-                imported.add(parts[1])
+                parts = package.split(".")
+                parent = ".".join(parts[: len(parts) - node.level + 1])
+                base = f"{parent}.{base}" if base else parent
+            imported.add(base)
+            imported.update(f"{base}.{alias.name}" for alias in node.names)
     return imported
 
 
-@pytest.mark.parametrize("package", PACKAGES)
-def test_package_imports(package: str) -> None:
-    importlib.import_module(f"tutogen.{package}")
+def violations(imported: set[str], forbidden: set[str]) -> set[str]:
+    return {
+        name
+        for name in imported
+        for module in forbidden
+        if name == module or name.startswith(f"{module}.")
+    }
 
 
-@pytest.mark.parametrize("package", sorted(FORBIDDEN))
-def test_package_boundaries(package: str) -> None:
-    for path in (SRC / package).rglob("*.py"):
-        violations = imported_tutogen_packages(path) & FORBIDDEN[package]
-        assert not violations, f"{path.relative_to(SRC)} imports {sorted(violations)}"
+@pytest.mark.parametrize("directory", sorted(FORBIDDEN))
+def test_package_boundaries(directory: str) -> None:
+    files = list((ROOT / directory).rglob("*.py"))
+    assert files, f"no Python file in {directory}"
+    for path in files:
+        package = ".".join(path.relative_to(ROOT).parent.parts)
+        found = violations(
+            imported_modules(path.read_text(), package), FORBIDDEN[directory]
+        )
+        assert not found, f"{path.relative_to(ROOT)} imports {sorted(found)}"
+
+
+@pytest.mark.parametrize(
+    ("source", "package", "directory"),
+    [
+        ("import backend.api.main", "agent", "agent"),
+        ("from backend import api", "agent.tools", "agent"),
+        ("from agent import runtime", "backend.api", "backend/api"),
+        ("from ..worker import run", "backend.api", "backend/api"),
+        ("from .. import rendering", "backend.api", "backend/api"),
+    ],
+)
+def test_forbidden_imports_are_detected(
+    source: str, package: str, directory: str
+) -> None:
+    assert violations(imported_modules(source, package), FORBIDDEN[directory])
+
+
+def test_similar_names_are_allowed() -> None:
+    imported = imported_modules("import agent_tools", "backend.api")
+    assert not violations(imported, FORBIDDEN["backend/api"])

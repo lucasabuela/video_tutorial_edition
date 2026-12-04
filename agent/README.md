@@ -34,7 +34,7 @@ except AgentError as error:
 ## What the worker provides
 
 - `inputs`: the preprocessing results, converted to `AgentInputs`. Segments are numbered by their position in the list; the model cites them by that number.
-- `frames`: any object with a method `get_frame(time: float) -> bytes` returning the frame at `time` seconds as JPEG. It must succeed for any time between 0 and `duration`: past the last frame, which the audio can outlast, it returns the last frame. Its tests belong with the worker, on a video generated with ffmpeg whose audio outlasts its video.
+- `frames`: any object with a method `get_frame(time: float) -> bytes` returning the frame at `time` seconds as JPEG. It must succeed for any time between 0 and `duration`: past the last frame, which the audio can outlast, it returns the last frame. An exception or an empty result fails the job. Its tests belong with the worker, on a video generated with ffmpeg whose audio outlasts its video.
 - `schema`: the scenario's JSON schema. It becomes the parameters of the `submit_scenario` tool. Until the backend defines it, a draft is in [`tests/fixtures/draft_scenario_schema.json`](../tests/fixtures/draft_scenario_schema.json).
 - `validate`: a function returning the list of errors found in a scenario (empty if valid). It enforces every rule that holds for any scenario, whoever wrote it, since the backend needs the same rules for manual edits; the runtime checks only the evidence, which is specific to the agent. The rules, for the draft format:
   1. the structure and types of the format: required fields; strings, numbers and integers where expected (`steps` and `speedups` are lists, `evidence.segments` and `evidence.frames` too);

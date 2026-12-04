@@ -41,7 +41,7 @@ class FrameSource(Protocol):
         """Return the frame of the recording at `time` seconds, as JPEG bytes.
 
         Must succeed for any time between 0 and `AgentInputs.duration`: past the last frame, which the audio can
-        outlast, return the last frame. Any exception fails the job.
+        outlast, return the last frame. Any exception, or an empty result, fails the job.
         """
         ...
 

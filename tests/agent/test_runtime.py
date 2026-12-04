@@ -105,6 +105,14 @@ def test_evidence_outside_the_step_is_rejected() -> None:
     assert "segment 1 is outside the step" in client.received[1][-1]["content"]
 
 
+def test_nan_and_infinity_are_rejected_without_failing_the_job() -> None:
+    bad = scenario([])
+    bad["speedups"] = [{"start": 12.0, "end": 20.0, "factor": float("nan")}]  # json.dumps writes NaN
+    client = FakeClient([tool_call("submit_scenario", bad)], [tool_call("submit_scenario", scenario([]))])
+    run(client)
+    assert "NaN is not allowed" in client.received[1][-1]["content"]
+
+
 def test_malformed_evidence_is_rejected_without_failing_the_job() -> None:
     bad = scenario(["20"])
     bad["steps"][0]["evidence"]["segments"] = [0.5, True]
@@ -170,6 +178,17 @@ def test_reaching_the_limit_fails_with_the_history() -> None:
     assert len(error.value.messages) == 6  # system, user, then two (assistant, tool) pairs
 
 
+def test_an_empty_frame_fails_the_job() -> None:
+    class EmptyFrames(FakeFrames):
+        def get_frame(self, time: float) -> bytes:
+            return b""
+
+    client = FakeClient([tool_call("get_frame", {"time": 1.0})])
+    with pytest.raises(AgentError) as error:
+        run(client, frames=EmptyFrames())
+    assert "returned no bytes" in str(error.value)
+
+
 def test_a_worker_failure_fails_with_the_history() -> None:
     class BrokenFrames(FakeFrames):
         def get_frame(self, time: float) -> bytes:
@@ -204,6 +223,7 @@ def test_a_revision_receives_the_previous_version_and_the_comment() -> None:
     first = client.received[0][1]["content"]
     assert "<previous_scenario>" in first
     assert "<user_comment>\nShorter title\n</user_comment>" in first
+    assert "Frames cited by the previous scenario count as received" in first
 
 
 def test_a_revision_can_keep_the_frames_of_the_previous_version() -> None:

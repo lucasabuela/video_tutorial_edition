@@ -76,7 +76,8 @@ def first_message(inputs: AgentInputs, max_frames: int) -> str:
     else:
         parts.append(f"<previous_scenario>\n{json.dumps(inputs.previous, ensure_ascii=False)}\n</previous_scenario>")
         parts.append(f"<user_comment>\n{inputs.comment or ''}\n</user_comment>")
-        parts.append("Revise the previous scenario according to the comment.")
+        parts.append("Revise the previous scenario according to the comment. Frames cited by the previous scenario "
+                     "count as received: you need not request them again.")
     return "\n\n".join(parts)
 
 
@@ -127,9 +128,9 @@ def run_tool(
 ) -> tuple[Any, Scenario | None]:
     """Return the tool message's content, and the scenario if it was submitted and is valid."""
     try:
-        arguments = json.loads(call.function.arguments or "{}")
-    except json.JSONDecodeError:
-        return "Error: the arguments are not valid JSON.", None
+        arguments = json.loads(call.function.arguments or "{}", parse_constant=reject_constant)
+    except ValueError as error:  # includes json.JSONDecodeError
+        return f"Error: the arguments are not valid JSON: {error}.", None
     if not isinstance(arguments, dict):
         return "Error: the arguments must be a JSON object.", None
 
@@ -139,11 +140,13 @@ def run_tool(
             return f"Error: `time` must be a number between 0 and {inputs.duration}.", None
         if len(sent_frames) >= max_frames:
             return f"Error: limit of {max_frames} frames reached; submit the scenario with the frames already received.", None
-        image = base64.b64encode(frames.get_frame(float(time))).decode()
+        image = frames.get_frame(float(time))
+        if not image:
+            raise ValueError(f"get_frame({time}) returned no bytes.")
         sent_frames.append(float(time))
         return [
             {"type": "text", "text": f"Frame at {time} s:"},
-            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image}"}},
+            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{base64.b64encode(image).decode()}"}},
         ], None
 
     if call.function.name == "submit_scenario":
@@ -184,6 +187,11 @@ def evidence_errors(scenario: Scenario, inputs: AgentInputs, received_frames: se
             elif time not in received_frames:
                 errors.append(f"Step {index}: frame {time} s was not received before this submission.")
     return errors
+
+
+def reject_constant(name: str) -> None:
+    """`json.loads` accepts NaN, Infinity and -Infinity, which are not JSON numbers."""
+    raise ValueError(f"{name} is not allowed")
 
 
 def is_number(value: Any) -> bool:

@@ -56,12 +56,16 @@ class FfmpegFrames:
         command = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time",
                    "-of", "csv=p=0", str(video)]
         output = subprocess.run(command, capture_output=True, text=True, check=True).stdout
-        self.last_frame = max(float(time) for time in output.split() if time != "N/A")
+        # Packet times are absolute, whereas `-ss` counts from the file's start time.
+        command = ["ffprobe", "-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", str(video)]
+        start = float(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
+        self.last_frame = max(float(time) for time in output.split() if time != "N/A") - start
 
     def get_frame(self, time: float) -> bytes:
         print(f"  get_frame({time})")
         time = min(time, self.last_frame)  # past the last frame, it stays on screen
-        command = ["ffmpeg", "-v", "error", "-ss", str(time), "-i", str(self.video), "-frames:v", "1",
+        # Fixed-point notation: ffmpeg refuses exponents such as 5e-05.
+        command = ["ffmpeg", "-v", "error", "-ss", f"{time:.6f}", "-i", str(self.video), "-frames:v", "1",
                    "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "3", "-"]
         return subprocess.run(command, capture_output=True, check=True).stdout
 
@@ -160,6 +164,7 @@ def main() -> None:
     total = duration(video)
     changes = screen_changes(video)
     segments = whisper_segments(directory / "transcript.json")
+    frames = FfmpegFrames(video)  # can fail: before creating the run directory
     print(f"{total:.1f} s, {len(segments)} segments, {len(changes)} screen changes")
 
     client = OpenAI(base_url="https://llm.aristote.education/v1", api_key=api_key())
@@ -168,7 +173,7 @@ def main() -> None:
     output = ROOT / "data" / "runs" / directory.name / datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
     output.mkdir(parents=True)
     try:
-        result = propose_scenario(inputs, FfmpegFrames(video), SCHEMA, make_validate(total, segments), client)
+        result = propose_scenario(inputs, frames, SCHEMA, make_validate(total, segments), client)
     except AgentError as error:
         (output / "history.json").write_text(json.dumps(error.messages, ensure_ascii=False, indent=2))
         sys.exit(f"Failed after {time.monotonic() - started:.0f} s: {error}")

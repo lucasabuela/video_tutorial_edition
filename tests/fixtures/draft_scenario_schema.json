@@ -1,5 +1,5 @@
 {
-  "$comment": "Draft scenario format, until the backend defines it (see docs/decisions/0005-minimal-agent.md).",
+  "$comment": "Draft scenario format, until the backend defines it (see docs/decisions/0007-minimal-agent.md).",
   "type": "object",
   "properties": {
     "title": {"type": "string"},

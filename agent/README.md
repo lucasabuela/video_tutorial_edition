@@ -1,6 +1,6 @@
 # agent/
 
-The agent proposes a scenario from a screen recording: a model reads the transcript, looks at the frames it chooses, and submits a draft that the runtime checks. Decisions and their reasons: [`docs/decisions/0005-minimal-agent.md`](../docs/decisions/0005-minimal-agent.md).
+The agent proposes a scenario from a screen recording: a model reads the transcript, looks at the frames it chooses, and submits a draft that the runtime checks. Decisions and their reasons: [`docs/decisions/0007-minimal-agent.md`](../docs/decisions/0007-minimal-agent.md).
 
 - `contract.py`: the types exchanged with the worker.
 - `runtime.py`: `propose_scenario` and the loop.

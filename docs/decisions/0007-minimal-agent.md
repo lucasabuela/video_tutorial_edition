@@ -1,4 +1,4 @@
-# 0005 — Minimal agent
+# 0007 — Minimal agent
 
 - Date: 2026-12-01
 - Status: proposed

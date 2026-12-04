@@ -32,8 +32,9 @@ def propose_scenario(
     ]
     tools = tool_specs(schema)
     try:
-        # Frames cited by the previous version count as requested: that version was checked when saved.
-        requested_frames = frames_cited(inputs.previous)
+        # Frames the model received before its current reply. Frames cited by the previous version count:
+        # that version was checked when saved.
+        received_frames = frames_cited(inputs.previous)
         for _ in range(limits.max_model_calls):
             reply = client.chat.completions.create(
                 model=model, messages=messages, tools=tools, timeout=limits.request_timeout
@@ -42,11 +43,13 @@ def propose_scenario(
             if not reply.tool_calls:
                 messages.append({"role": "user", "content": "Call `get_frame` or `submit_scenario`."})
                 continue
+            new_frames: set[float] = set()  # sent in reply to this message: the model sees them only at its next call
             for call in reply.tool_calls:
-                content, scenario = run_tool(call, inputs, frames, validate, requested_frames)
+                content, scenario = run_tool(call, inputs, frames, validate, received_frames, new_frames)
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
                 if scenario is not None:
                     return AgentResult(scenario=scenario, messages=messages)
+            received_frames |= new_frames
     except Exception as error:  # model, network, worker tools: the history is kept in every case
         raise AgentError(f"{type(error).__name__}: {error}", messages) from error
     raise AgentError(f"Limit reached: {limits.max_model_calls} model calls.", messages)
@@ -111,7 +114,12 @@ def assistant_message(reply: Any) -> dict[str, Any]:
 
 
 def run_tool(
-    call: Any, inputs: AgentInputs, frames: FrameSource, validate: Validator, requested_frames: set[float]
+    call: Any,
+    inputs: AgentInputs,
+    frames: FrameSource,
+    validate: Validator,
+    received_frames: set[float],
+    new_frames: set[float],
 ) -> tuple[Any, Scenario | None]:
     """Return the tool message's content, and the scenario if it was submitted and is valid."""
     try:
@@ -126,14 +134,14 @@ def run_tool(
         if not is_number(time) or not 0 <= time <= inputs.duration:
             return f"Error: `time` must be a number between 0 and {inputs.duration}.", None
         image = base64.b64encode(frames.get_frame(float(time))).decode()
-        requested_frames.add(float(time))
+        new_frames.add(float(time))
         return [
             {"type": "text", "text": f"Frame at {time} s:"},
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image}"}},
         ], None
 
     if call.function.name == "submit_scenario":
-        errors = validate(arguments) or evidence_errors(arguments, inputs, requested_frames)
+        errors = validate(arguments) or evidence_errors(arguments, inputs, received_frames)
         if errors:
             return "The scenario was rejected:\n" + "\n".join(f"- {error}" for error in errors), None
         return "Scenario accepted.", arguments
@@ -141,7 +149,7 @@ def run_tool(
     return f"Error: unknown tool `{call.function.name}`.", None
 
 
-def evidence_errors(scenario: Scenario, inputs: AgentInputs, requested_frames: set[float]) -> list[str]:
+def evidence_errors(scenario: Scenario, inputs: AgentInputs, received_frames: set[float]) -> list[str]:
     """Check that each step cites evidence inside its interval. Run only on a scenario the worker found valid."""
     errors = []
     for index, step in enumerate(scenario["steps"], start=1):
@@ -167,8 +175,8 @@ def evidence_errors(scenario: Scenario, inputs: AgentInputs, requested_frames: s
                 errors.append(f"Step {index}: frame time {time!r} is not a number.")
             elif not start <= time <= end:
                 errors.append(f"Step {index}: frame {time} s is outside the step ({start}-{end} s).")
-            elif time not in requested_frames:
-                errors.append(f"Step {index}: frame {time} s was not requested with `get_frame`.")
+            elif time not in received_frames:
+                errors.append(f"Step {index}: frame {time} s was not received before this submission.")
     return errors
 
 

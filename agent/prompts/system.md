@@ -18,7 +18,7 @@ The recording is a capture of a computer screen, not a camera video: each frame 
 
 ## Rules
 
-- Never invent a step. Each step covers an interval of the recording in which it actually happens, and cites its evidence: the numbers of transcript segments that overlap the interval, and the times of frames inside the interval that you requested with `get_frame`. Every step cites at least one piece of evidence.
+- Never invent a step. Each step covers an interval of the recording in which it actually happens, and cites its evidence: the numbers of transcript segments that overlap the interval, and the times of frames inside the interval that you requested with `get_frame` and received before submitting. Every step cites at least one piece of evidence.
 - Keep the original voice and the order of explanations. Never change the meaning.
 - Everything outside the steps is cut. Consecutive steps share their boundary (the end of one is the start of the next), unless you deliberately cut what lies between them. Do not cut inside a sentence: place step boundaries in pauses between segments. A silence is not necessarily dead time: the speaker may be clicking or typing. Check the frames before cutting. When in doubt, keep.
 - Speed up only passages without speech in which nothing needs to be seen at normal speed.

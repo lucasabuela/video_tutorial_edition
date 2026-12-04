@@ -16,7 +16,7 @@
             "type": "object",
             "properties": {
               "segments": {"type": "array", "items": {"type": "integer"}, "description": "Numbers of transcript segments overlapping the step."},
-              "frames": {"type": "array", "items": {"type": "number"}, "description": "Times of frames inside the step, requested with get_frame."}
+              "frames": {"type": "array", "items": {"type": "number"}, "description": "Times of frames inside the step, requested with get_frame and received before submitting."}
             },
             "required": ["segments", "frames"]
           }

@@ -82,7 +82,18 @@ def test_a_frame_not_requested_is_rejected_and_the_model_can_fix_it() -> None:
     )
     result = run(client)
     rejection = client.received[1][-1]["content"]
-    assert "was not requested" in rejection
+    assert "was not received before this submission" in rejection
+    assert result.scenario == scenario([20.0])
+
+
+def test_a_frame_requested_in_the_same_reply_as_the_submission_is_rejected() -> None:
+    client = FakeClient(
+        [tool_call("get_frame", {"time": 20.0}, "call-1"), tool_call("submit_scenario", scenario([20.0]), "call-2")],
+        [tool_call("submit_scenario", scenario([20.0]))],
+    )
+    result = run(client)
+    rejection = client.received[1][-1]["content"]
+    assert "frame 20.0 s was not received before this submission" in rejection
     assert result.scenario == scenario([20.0])
 
 

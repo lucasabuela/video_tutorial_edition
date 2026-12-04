@@ -30,7 +30,7 @@ def imported_modules(source: str, package: str) -> set[str]:
 
     `package` is the dotted name of the package containing the file.
     """
-    imported = set()
+    imported: set[str] = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
             imported.update(alias.name for alias in node.names)
@@ -78,7 +78,11 @@ def test_package_boundaries(directory: str) -> None:
         ("from fastapi import Request", "backend.services", "backend/services"),
         ("from ...database import engine", "backend.api.routes", "backend/api/routes"),
         ("from sqlalchemy import select", "backend.api.routes", "backend/api/routes"),
-        ("from ..services import media_service", "backend.database", "backend/database"),
+        (
+            "from ..services import media_service",
+            "backend.database",
+            "backend/database",
+        ),
     ],
 )
 def test_forbidden_imports_are_detected(

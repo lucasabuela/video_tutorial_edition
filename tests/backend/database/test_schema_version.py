@@ -6,8 +6,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import URL, create_engine, inspect, text
 
 from backend.api.main import app
-from backend.database.engine import URL_VARIABLE, create_engine as create_async_engine
-from backend.database.engine import database_url
+from backend.database.engine import URL_VARIABLE, database_url
+from backend.database.engine import create_engine as create_async_engine
 from backend.database.schema_version import DatabaseNotReady, check_schema_version
 from tests.reset_database import recreate_database, run_alembic
 
@@ -66,9 +66,11 @@ def test_api_does_not_start_without_postgresql(
     # Nothing listens on port 1.
     address = "postgresql+psycopg://user:secret@127.0.0.1:1/tutogen"
     monkeypatch.setenv(URL_VARIABLE, address)
-    with pytest.raises(DatabaseNotReady, match="docker compose up") as error:
-        with TestClient(app):
-            pass
+    with (
+        pytest.raises(DatabaseNotReady, match="docker compose up") as error,
+        TestClient(app),
+    ):
+        pass
     assert "secret" not in str(error.value)
 
 

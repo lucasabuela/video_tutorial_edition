@@ -53,9 +53,7 @@ def test_project_needs_an_existing_recording(database: Engine) -> None:
         pytest.raises(IntegrityError, match="fk_projects_recording_id"),
         database.begin() as connection,
     ):
-        connection.execute(
-            insert(ProjectRow).values(id=uuid4(), recording_id=uuid4())
-        )
+        connection.execute(insert(ProjectRow).values(id=uuid4(), recording_id=uuid4()))
     with (
         pytest.raises(IntegrityError, match="null value"),
         database.begin() as connection,

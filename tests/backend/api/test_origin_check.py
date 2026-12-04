@@ -2,6 +2,7 @@ import asyncio
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.types import Message, Scope
 
 from backend.api.main import app
 from backend.api.origin_check import OriginCheckMiddleware
@@ -36,19 +37,22 @@ def test_other_origins_are_rejected(origin: str) -> None:
 
 
 def test_body_of_a_rejected_request_is_not_read() -> None:
-    sent = []
+    sent: list[Message] = []
 
-    async def unreachable(*_: object) -> None:
-        pytest.fail("the request was read or reached the application")
+    async def application(*_: object) -> None:
+        pytest.fail("the request reached the application")
 
-    async def send(message: dict) -> None:
+    async def receive() -> Message:
+        pytest.fail("the request was read")
+
+    async def send(message: Message) -> None:
         sent.append(message)
 
-    scope = {
+    scope: Scope = {
         "type": "http",
         "method": "POST",
         "headers": [(b"origin", b"https://evil.example")],
     }
-    middleware = OriginCheckMiddleware(unreachable, [ALLOWED])
-    asyncio.run(middleware(scope, unreachable, send))
+    middleware = OriginCheckMiddleware(application, [ALLOWED])
+    asyncio.run(middleware(scope, receive, send))
     assert sent[0]["status"] == 403

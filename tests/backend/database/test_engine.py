@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from backend.database.engine import URL_VARIABLE, database_url
@@ -12,7 +14,7 @@ def test_address_is_read_from_the_environment() -> None:
 
 @pytest.mark.parametrize("env", [{}, {URL_VARIABLE: ""}])
 def test_address_is_required(env: dict[str, str]) -> None:
-    with pytest.raises(ValueError, match="backend/.env.example"):
+    with pytest.raises(ValueError, match=re.escape("backend/.env.example")):
         database_url(env)
 
 

@@ -14,6 +14,7 @@ npm --prefix frontend ci
 cp -n backend/.env.example backend/.env   # keeps an existing .env
 docker compose up -d --wait               # starts PostgreSQL
 uv run alembic upgrade head               # creates the tables
+uv run pre-commit install                 # checks each commit (once per clone)
 ```
 
 ## Start
@@ -45,6 +46,7 @@ PostgreSQL must be running. The tests never use the development database. Before
 uv run pytest                      # backend
 npm --prefix frontend run build    # frontend types and build
 npm --prefix tests/frontend test   # browser tests
+uv run pre-commit run --all-files  # lint, format and types (as in CI)
 ```
 
 ## Documentation

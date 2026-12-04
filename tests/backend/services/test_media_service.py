@@ -1,6 +1,7 @@
 import asyncio
 import os
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,8 @@ from backend.services.media_service import InvalidVideo, ProbeUnavailable, check
 
 VIDEO = ("-f", "lavfi", "-i", "testsrc=duration=1:size=160x120:rate=10")
 AUDIO = ("-f", "lavfi", "-i", "sine=duration=1")
+
+MakeVideo = Callable[..., Path]
 
 
 def check(path: Path, max_duration: float = 300, timeout: float = 10) -> float:
@@ -33,7 +36,10 @@ def test_video_that_is_too_long_is_rejected(valid_video: Path) -> None:
 
 @pytest.mark.parametrize(
     "content",
-    [b"just some text", b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2" + b"x" * 999],
+    [
+        b"just some text",
+        b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2" + b"x" * 999,
+    ],
     ids=["text", "fake header"],
 )
 def test_fake_mp4_is_rejected(tmp_path: Path, content: bytes) -> None:
@@ -43,19 +49,21 @@ def test_fake_mp4_is_rejected(tmp_path: Path, content: bytes) -> None:
 
 
 @pytest.mark.parametrize("container", ["mov", "matroska"])
-def test_other_containers_named_mp4_are_rejected(make_video, container: str) -> None:
+def test_other_containers_named_mp4_are_rejected(
+    make_video: MakeVideo, container: str
+) -> None:
     path = make_video(f"{container}.mp4", *VIDEO, *AUDIO, "-f", container)
     assert rejection_code(path) == "invalid_video"
 
 
-def test_video_and_audio_tracks_are_required(make_video) -> None:
+def test_video_and_audio_tracks_are_required(make_video: MakeVideo) -> None:
     silent = make_video("silent.mp4", *VIDEO)
     audio_only = make_video("audio_only.mp4", *AUDIO)
     assert rejection_code(silent) == "missing_audio_track"
     assert rejection_code(audio_only) == "missing_video_track"
 
 
-def test_cover_image_is_not_a_video_track(make_video) -> None:
+def test_cover_image_is_not_a_video_track(make_video: MakeVideo) -> None:
     path = make_video(
         "cover.mp4",
         *AUDIO,

@@ -4,6 +4,7 @@ import asyncio
 import json
 import math
 from pathlib import Path
+from typing import Any
 
 
 class InvalidVideo(Exception):
@@ -34,6 +35,9 @@ async def check_video(
 
 
 async def _run_ffprobe(path: Path, timeout_seconds: float) -> bytes:
+    # `resolve` reads the file system. The upload slot is already reserved, so
+    # this `await` cannot let two uploads pass the limits together.
+    absolute_path = await asyncio.to_thread(path.resolve)
     try:
         process = await asyncio.create_subprocess_exec(
             "ffprobe",
@@ -45,7 +49,7 @@ async def _run_ffprobe(path: Path, timeout_seconds: float) -> bytes:
             "format=duration:format_tags=major_brand"
             ":stream=codec_type:stream_disposition=attached_pic",
             *("-of", "json"),
-            str(path.resolve()),
+            str(absolute_path),
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -69,7 +73,7 @@ async def _run_ffprobe(path: Path, timeout_seconds: float) -> bytes:
     return output
 
 
-def _check_metadata(metadata: dict, max_duration_seconds: float) -> float:
+def _check_metadata(metadata: dict[str, Any], max_duration_seconds: float) -> float:
     container = metadata["format"]
     # ffprobe gives MP4 and QuickTime (MOV) the same format name.
     brand = container.get("tags", {}).get("major_brand", "").strip()

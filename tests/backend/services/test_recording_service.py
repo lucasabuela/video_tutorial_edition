@@ -6,10 +6,12 @@ import shutil
 from collections.abc import AsyncIterator
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from sqlalchemy.exc import IntegrityError, OperationalError
 
+from backend.database.engine import Sessions
 from backend.database.models import ProjectRow, RecordingRow
 from backend.services import recording_service
 from backend.services.recording_service import (
@@ -66,10 +68,11 @@ class FakeSessions:
 
 
 def make_service(
-    directory: Path, sessions: FakeSessions | None = None, **limits: float
+    directory: Path, sessions: FakeSessions | None = None, **limits: Any
 ) -> RecordingService:
     config = RecordingConfig(upload_dir=directory, **{"min_free_bytes": 0, **limits})
-    service = RecordingService(config, sessions or FakeSessions())
+    # FakeSessions only implements the part of a session factory that is used.
+    service = RecordingService(config, cast(Sessions, sessions or FakeSessions()))
     service.prepare()
     return service
 

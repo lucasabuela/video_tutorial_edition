@@ -19,15 +19,15 @@ from backend.database.engine import URL_VARIABLE, database_url
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def check_is_test_database(name: str | None) -> None:
-    """Must be called before deleting any data."""
+def check_is_test_database(name: str | None) -> str:
+    """Must be called before deleting any data. Returns the checked name."""
     if not name or not name.endswith("_test"):
         raise ValueError(f"refusing to empty {name!r}: its name must end with _test")
+    return name
 
 
 def recreate_database(url: URL) -> None:
-    check_is_test_database(url.database)
-    name = sql.Identifier(url.database)
+    name = sql.Identifier(check_is_test_database(url.database))
     # A database cannot be deleted while connected to it.
     server = url.set(drivername="postgresql", database="postgres")
     with psycopg.connect(

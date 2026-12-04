@@ -27,9 +27,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = create_engine(database_url())
     try:
         await check_schema_version(engine)
-        service = RecordingService(
-            RecordingConfig.from_env(), create_sessions(engine)
-        )
+        service = RecordingService(RecordingConfig.from_env(), create_sessions(engine))
         service.prepare()
         await service.report_unknown_files()
         app.state.recording_service = service

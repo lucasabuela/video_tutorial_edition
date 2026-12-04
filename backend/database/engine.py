@@ -5,8 +5,12 @@ from collections.abc import Mapping
 
 from sqlalchemy import URL, make_url
 from sqlalchemy.exc import ArgumentError
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 URL_VARIABLE = "TUTOGEN_DATABASE_URL"
 DRIVER = "postgresql+psycopg"

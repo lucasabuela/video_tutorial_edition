@@ -9,7 +9,7 @@ import pytest
 from agent.contract import AgentError, AgentInputs, Limits, Segment
 from agent.runtime import propose_scenario
 
-# Draft scenario format, to be replaced by the backend's (see docs/decisions/0007-minimal-agent.md).
+# Draft scenario format, to be replaced by the backend's (see docs/decisions/0008-minimal-agent.md).
 SCHEMA = json.loads((Path(__file__).parents[1] / "fixtures" / "draft_scenario_schema.json").read_text())
 
 INPUTS = AgentInputs(

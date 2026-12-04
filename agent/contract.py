@@ -1,4 +1,4 @@
-"""Types exchanged between the worker and the agent (see docs/decisions/0007-minimal-agent.md).
+"""Types exchanged between the worker and the agent (see docs/decisions/0008-minimal-agent.md).
 
 The agent defines them; the worker converts its own data to them.
 """

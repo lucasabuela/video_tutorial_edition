@@ -1,4 +1,4 @@
-"""The agent loop (see docs/decisions/0007-minimal-agent.md).
+"""The agent loop (see docs/decisions/0008-minimal-agent.md).
 
 The model can only call two tools: `get_frame` to look at the recording and `submit_scenario` to hand in a draft.
 The runtime checks every call before running it.

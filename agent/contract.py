@@ -38,7 +38,11 @@ class FrameSource(Protocol):
     """Implemented by the worker."""
 
     def get_frame(self, time: float) -> bytes:
-        """Return the frame of the recording at `time` seconds, as JPEG bytes."""
+        """Return the frame of the recording at `time` seconds, as JPEG bytes.
+
+        Must succeed for any time between 0 and `AgentInputs.duration`: past the last frame, which the audio can
+        outlast, return the last frame. Any exception fails the job.
+        """
         ...
 
 

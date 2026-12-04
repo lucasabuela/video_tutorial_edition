@@ -51,9 +51,15 @@ def whisper_segments(transcript: Path) -> list[Segment]:
 class FfmpegFrames:
     def __init__(self, video: Path):
         self.video = video
+        # The audio can outlast the video, and ffmpeg returns no frame past the last one.
+        command = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time",
+                   "-of", "csv=p=0", str(video)]
+        output = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+        self.last_frame = max(float(time) for time in output.split() if time != "N/A")
 
     def get_frame(self, time: float) -> bytes:
         print(f"  get_frame({time})")
+        time = min(time, self.last_frame)  # past the last frame, it stays on screen
         command = ["ffmpeg", "-v", "error", "-ss", str(time), "-i", str(self.video), "-frames:v", "1",
                    "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "3", "-"]
         return subprocess.run(command, capture_output=True, check=True).stdout

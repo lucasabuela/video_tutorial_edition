@@ -37,6 +37,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   too_many_uploads: "D’autres envois sont en cours. Réessayez dans quelques secondes.",
   storage_full: "Le serveur n’a plus assez de place pour cette vidéo.",
   storage_error: "Le serveur n’a pas pu enregistrer la vidéo.",
+  database_unavailable:
+    "La base de données est indisponible. Réessayez dans quelques instants.",
+  upload_result_unknown:
+    "La vidéo a peut-être été enregistrée. Un nouvel envoi pourrait créer un doublon.",
   upload_timeout: "L’envoi a pris trop de temps.",
   incomplete_upload: "La vidéo n’a pas été reçue en entier.",
   server_unavailable: "Le serveur ne répond pas. Réessayez dans quelques instants.",

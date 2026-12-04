@@ -12,19 +12,22 @@
 
 - MOV files, which macOS screen recordings often use.
 - Resumable uploads, if uploads often fail on the real network.
-- Deleting recordings that are never linked to a project, and detecting duplicates.
+- Deleting videos that are not in the database, and detecting duplicates.
 - Default limits, to be adjusted with real recordings.
 
 ## Jobs
 
 - Automatic retries, possibly with jitter; limits and job cancellation.
 - Job status polling interval (about 3 seconds was suggested).
-- PostgreSQL queue library. It must support Python 3.13 and save a change and its job in one transaction.
+- PostgreSQL queue library. It must support Python 3.13 and save a change and its job in one transaction. With Procrastinate, test this with the psycopg 3 connection used by SQLAlchemy (see [0006](decisions/0006-database.md)).
+- How to guarantee one active job per project, even with simultaneous requests.
 
 ## Accounts and data
 
 - Connection to school accounts.
-- Start of the 14-day retention period, what is deleted and manual deletion. The school must confirm this period.
+- Start of the 14-day retention period, what is deleted (the whole project or only its video) and manual deletion. The school must confirm this period. Previews, final videos, transcripts and agent files can contain the same sensitive data as the recording.
+- When a whole project is deleted, how to find its video again if the API stops before deleting it.
+- Owner of the projects created before accounts exist.
 - Backups, data kept by the LLM provider, and a possible move to S3-compatible storage.
 
 ## Agent and scenario

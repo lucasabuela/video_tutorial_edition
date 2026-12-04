@@ -19,6 +19,8 @@ tests/frontend/test-results/
 
 # Secrets
 .env
+.env.*
+!.env.example
 
 # Data: videos and run artefacts stay out of git (see data/README.md)
 data/*

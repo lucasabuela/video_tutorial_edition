@@ -1,15 +1,22 @@
 import hashlib
+import logging
 import socket
 import threading
 import time
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
+from uuid import UUID, uuid4
 
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, func, select
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.main import app
+from backend.database.models import ProjectRow, RecordingRow
 from backend.services.media_service import ProbeUnavailable
 from backend.services.recording_service import UploadRejected
 
@@ -18,7 +25,9 @@ MP4 = {"Content-Type": "video/mp4"}
 
 
 @pytest.fixture
-def upload_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def upload_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, database: Engine
+) -> Path:
     directory = tmp_path / "uploads"
     monkeypatch.setenv("TUTOGEN_UPLOAD_DIR", str(directory))
     monkeypatch.setenv("TUTOGEN_MAX_UPLOAD_BYTES", "1000000")
@@ -32,7 +41,16 @@ def client(upload_dir: Path) -> Iterator[TestClient]:
         yield test_client
 
 
-def test_upload(client: TestClient, upload_dir: Path, valid_video: Path) -> None:
+def count_rows(database: Engine) -> tuple[int, int]:
+    with database.connect() as connection:
+        recordings = connection.scalar(select(func.count()).select_from(RecordingRow))
+        projects = connection.scalar(select(func.count()).select_from(ProjectRow))
+    return recordings, projects
+
+
+def test_upload(
+    client: TestClient, upload_dir: Path, valid_video: Path, database: Engine
+) -> None:
     content = valid_video.read_bytes()
 
     response = client.post(URL, content=content, headers=MP4)
@@ -41,11 +59,106 @@ def test_upload(client: TestClient, upload_dir: Path, valid_video: Path) -> None
     body = response.json()
     assert body == {
         "id": body["id"],
+        "project_id": body["project_id"],
         "size_bytes": len(content),
         "sha256": hashlib.sha256(content).hexdigest(),
         "duration_seconds": pytest.approx(1, abs=0.1),
     }
     assert [f.name for f in upload_dir.iterdir()] == [f"{body['id']}.mp4"]
+
+    with database.connect() as connection:
+        recording = connection.execute(select(RecordingRow.__table__)).one()
+        project = connection.execute(select(ProjectRow.__table__)).one()
+    assert recording.id == project.recording_id == UUID(body["id"])
+    assert project.id == UUID(body["project_id"])
+    assert recording.size_bytes == body["size_bytes"]
+    assert recording.sha256 == body["sha256"]
+    assert recording.duration_seconds == body["duration_seconds"]
+    # Both dates have a time zone, and are the start of the same transaction.
+    assert recording.created_at.utcoffset() is not None
+    assert project.created_at - recording.created_at == timedelta(0)
+
+
+def test_same_video_can_be_used_by_two_projects(
+    client: TestClient, valid_video: Path, database: Engine
+) -> None:
+    for _ in range(2):
+        response = client.post(URL, content=valid_video.read_bytes(), headers=MP4)
+        assert response.status_code == 201
+    assert count_rows(database) == (2, 2)
+
+
+def test_nothing_is_saved_if_the_project_cannot_be_inserted(
+    client: TestClient,
+    upload_dir: Path,
+    valid_video: Path,
+    database: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_flush = AsyncSession.flush
+    flushes = 0
+
+    async def fail_on_project(session: AsyncSession) -> None:
+        nonlocal flushes
+        flushes += 1
+        if flushes == 2:  # the recording was really inserted by the first one
+            raise OperationalError("SQL", {}, Exception("connection lost"))
+        await real_flush(session)
+
+    monkeypatch.setattr(AsyncSession, "flush", fail_on_project)
+    response = client.post(URL, content=valid_video.read_bytes(), headers=MP4)
+
+    assert (response.status_code, response.json()) == (
+        503,
+        {"code": "database_unavailable"},
+    )
+    assert flushes == 2
+    assert count_rows(database) == (0, 0)
+    assert list(upload_dir.iterdir()) == []
+
+
+def test_video_is_kept_if_only_the_commit_response_is_lost(
+    client: TestClient,
+    upload_dir: Path,
+    valid_video: Path,
+    database: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_commit = AsyncSession.commit
+
+    async def commit_then_fail(session: AsyncSession) -> None:
+        await real_commit(session)
+        raise OperationalError("COMMIT", {}, Exception("connection lost"))
+
+    monkeypatch.setattr(AsyncSession, "commit", commit_then_fail)
+    response = client.post(URL, content=valid_video.read_bytes(), headers=MP4)
+
+    assert (response.status_code, response.json()) == (
+        503,
+        {"code": "upload_result_unknown"},
+    )
+    # The rows exist: deleting the video would have left a project without it.
+    assert count_rows(database) == (1, 1)
+    with database.connect() as connection:
+        recording_id = connection.scalar(select(RecordingRow.id))
+    assert [f.name for f in upload_dir.iterdir()] == [f"{recording_id}.mp4"]
+
+
+def test_startup_reports_unknown_videos_without_deleting_them(
+    upload_dir: Path, valid_video: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with TestClient(app) as client:
+        response = client.post(URL, content=valid_video.read_bytes(), headers=MP4)
+    known = response.json()["id"]
+    unknown = str(uuid4())
+    (upload_dir / f"{unknown}.mp4").write_bytes(b"x")
+
+    with caplog.at_level(logging.WARNING), TestClient(app):
+        pass
+
+    assert unknown in caplog.text
+    assert known not in caplog.text
+    assert {f.stem for f in upload_dir.iterdir()} == {known, unknown}
 
 
 def test_client_file_name_is_never_used(

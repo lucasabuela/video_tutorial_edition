@@ -18,6 +18,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev
 
+COPY alembic.ini ./
 COPY agent/ agent/
 COPY backend/ backend/
 

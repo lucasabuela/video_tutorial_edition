@@ -8,7 +8,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy.exc import IntegrityError, OperationalError
 
+from backend.database.models import ProjectRow, RecordingRow
 from backend.services import recording_service
 from backend.services.recording_service import (
     Recording,
@@ -18,9 +20,56 @@ from backend.services.recording_service import (
 )
 
 
-def make_service(directory: Path, **limits: float) -> RecordingService:
+class FakeSessions:
+    """Replaces the database and can fail at a given step.
+
+    Steps are "execute", "flush" and "commit". Tests with a real database are in
+    `test_recording_routes.py`.
+    """
+
+    def __init__(
+        self, failing_step: str | None = None, error: BaseException | None = None
+    ) -> None:
+        self.failing_step = failing_step
+        self.error = error
+        self.steps: list[str] = []
+        self.rows: list[object] = []
+
+    def __call__(self) -> "FakeSessions":
+        return self
+
+    async def __aenter__(self) -> "FakeSessions":
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        pass
+
+    def add(self, row: object) -> None:
+        self.rows.append(row)
+
+    async def execute(self, _: object) -> None:
+        await self._run("execute")
+
+    async def flush(self) -> None:
+        await self._run("flush")
+
+    async def commit(self) -> None:
+        await self._run("commit")
+
+    async def _run(self, step: str) -> None:
+        self.steps.append(step)
+        if step == self.failing_step:
+            if self.error is None:
+                await asyncio.sleep(60)  # the database does not answer
+            else:
+                raise self.error
+
+
+def make_service(
+    directory: Path, sessions: FakeSessions | None = None, **limits: float
+) -> RecordingService:
     config = RecordingConfig(upload_dir=directory, **{"min_free_bytes": 0, **limits})
-    service = RecordingService(config)
+    service = RecordingService(config, sessions or FakeSessions())
     service.prepare()
     return service
 
@@ -194,6 +243,92 @@ def test_startup_only_removes_partial_files(tmp_path: Path) -> None:
     (tmp_path / "complete.mp4").write_bytes(b"x")
     make_service(tmp_path)
     assert [f.name for f in tmp_path.iterdir()] == ["complete.mp4"]
+
+
+def connection_lost() -> OperationalError:
+    return OperationalError("SQL", {}, Exception("connection lost"))
+
+
+def test_recording_is_inserted_before_its_project(
+    tmp_path: Path, valid_video: Path
+) -> None:
+    sessions = FakeSessions()
+    recording = save(make_service(tmp_path, sessions), valid_video.read_bytes())
+
+    assert sessions.steps == ["execute", "flush", "flush", "commit"]
+    recording_row, project_row = sessions.rows
+    assert isinstance(recording_row, RecordingRow)
+    assert isinstance(project_row, ProjectRow)
+    assert str(recording_row.id) == str(project_row.recording_id) == recording.id
+    assert str(project_row.id) == recording.project_id
+
+
+@pytest.mark.parametrize("error", [connection_lost(), None], ids=["lost", "silent"])
+def test_body_is_not_read_without_the_database(
+    tmp_path: Path, error: Exception | None
+) -> None:
+    async def unread() -> AsyncIterator[bytes]:
+        pytest.fail("the body was read")
+        yield b""
+
+    sessions = FakeSessions("execute", error)
+    service = make_service(tmp_path, sessions, database_timeout_seconds=0.05)
+    with pytest.raises(UploadRejected, match="database_unavailable"):
+        asyncio.run(service.save(unread(), None))
+    assert list(tmp_path.iterdir()) == []
+    assert service._active_uploads == 0
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (connection_lost(), "database_unavailable"),
+        (None, "database_unavailable"),
+        # A bug, not an outage: trying again would not help.
+        (IntegrityError("SQL", {}, Exception("bad value")), "storage_error"),
+    ],
+    ids=["lost", "silent", "bug"],
+)
+def test_video_is_removed_if_the_database_fails_before_commit(
+    tmp_path: Path, valid_video: Path, error: Exception | None, code: str
+) -> None:
+    sessions = FakeSessions("flush", error)
+    service = make_service(tmp_path, sessions, database_timeout_seconds=0.05)
+
+    assert rejection_code(service, valid_video.read_bytes()) == code
+    assert "commit" not in sessions.steps
+    assert list(tmp_path.iterdir()) == []
+    assert service._active_uploads == 0
+
+
+@pytest.mark.parametrize("error", [connection_lost(), None], ids=["lost", "silent"])
+def test_video_is_kept_if_the_commit_result_is_unknown(
+    tmp_path: Path,
+    valid_video: Path,
+    caplog: pytest.LogCaptureFixture,
+    error: Exception | None,
+) -> None:
+    sessions = FakeSessions("commit", error)
+    service = make_service(tmp_path, sessions, database_timeout_seconds=0.05)
+
+    code = rejection_code(service, valid_video.read_bytes())
+
+    assert code == "upload_result_unknown"
+    [video] = tmp_path.iterdir()
+    assert video.suffix == ".mp4"
+    assert video.stem in caplog.text
+    assert service._active_uploads == 0
+
+
+@pytest.mark.parametrize(("step", "kept"), [("flush", 0), ("commit", 1)])
+def test_cancelled_request_follows_the_same_rules(
+    tmp_path: Path, valid_video: Path, step: str, kept: int
+) -> None:
+    service = make_service(tmp_path, FakeSessions(step, asyncio.CancelledError()))
+    with pytest.raises(asyncio.CancelledError):
+        save(service, valid_video.read_bytes())
+    assert len(list(tmp_path.glob("*.mp4"))) == kept
+    assert service._active_uploads == 0
 
 
 def start_together(service: RecordingService, count: int) -> list[str]:

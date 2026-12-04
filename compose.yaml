@@ -1,0 +1,28 @@
+# Development database. The API still runs with uv (see backend/README.md).
+name: tutogen
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: tutogen
+      # Not a secret: this database is for development and only reachable from
+      # this computer. Never use this password elsewhere. PostgreSQL only reads
+      # these variables when the volume is empty.
+      POSTGRES_PASSWORD: tutogen
+      POSTGRES_DB: tutogen
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Since version 18, the image stores its data in a subdirectory of this path.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: during its first start, the image runs a temporary server that
+      # does not accept TCP connections.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "tutogen", "-d", "tutogen"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:

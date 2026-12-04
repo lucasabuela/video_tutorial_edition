@@ -2,59 +2,54 @@
 
 Video tutorial generator from a screen recording (capstone project P17).
 
-## Installation
+Run all commands from the root of the repository. Details: [backend](backend/README.md) · [frontend](frontend/README.md).
 
-Requires uv, Node.js 22.20+ and ffmpeg (on macOS, `brew install ffmpeg`).
+## Install
+
+Requires uv, Node.js 22.20+, Docker with Compose, and ffmpeg (on macOS, `brew install ffmpeg`).
 
 ```bash
 uv sync
 npm --prefix frontend ci
+cp -n backend/.env.example backend/.env   # keeps an existing .env
+docker compose up -d --wait               # starts PostgreSQL
+uv run alembic upgrade head               # creates the tables
 ```
 
-## Usage
-
-Start the API and the frontend in two terminals, then open <http://localhost:5173>:
+## Start
 
 ```bash
-uv run uvicorn backend.api.main:app --reload
-npm --prefix frontend run dev
+docker compose up -d --wait                    # PostgreSQL, in the background
+uv run uvicorn backend.api.main:app --reload   # API, in a first terminal
+npm --prefix frontend run dev                  # frontend, in a second terminal
 ```
 
-Use `localhost`, not `127.0.0.1`: the API rejects other origins. If port 5173 is already in use, Vite stops instead of using another port.
+Then open <http://localhost:5173> (not `127.0.0.1`).
 
-Uploaded videos are stored in `data/uploads/`, which git ignores. Run only one API process per upload directory: partial uploads are deleted when the API starts. Settings are listed in `RecordingConfig` (`backend/services/recording_service.py`); for example, `TUTOGEN_UPLOAD_DIR` changes the directory.
+To stop, press `Ctrl+C` in both terminals, then run `docker compose stop`. The data is kept.
 
-## Tests
+## After a `git pull`
 
 ```bash
-uv run pytest
-npm --prefix frontend run build
-npm --prefix tests/frontend test
+uv sync
+npm --prefix frontend ci
+docker compose up -d --wait
+uv run alembic upgrade head
 ```
 
-Before running the browser tests (`tests/frontend`) for the first time, install their dependencies and Chromium:
+## Test
+
+PostgreSQL must be running. The tests never use the development database. Before running the browser tests for the first time, [install Chromium](frontend/README.md#browser-tests).
 
 ```bash
-cd tests/frontend && npm ci && npx playwright install chromium
+uv run pytest                      # backend
+npm --prefix frontend run build    # frontend types and build
+npm --prefix tests/frontend test   # browser tests
 ```
-
-These tests build the frontend and start their own servers on ports 8001, 5174 and 5175. They can run alongside the development servers.
-
-## API container
-
-```bash
-docker build -t tutogen .
-docker run --rm -p 127.0.0.1:8000:8000 -v tutogen-uploads:/app/data/uploads tutogen
-```
-
-There is no authentication yet. `127.0.0.1` makes the API available only on this computer; without it, other machines may be able to reach it. The volume keeps the videos when the container is removed.
 
 ## Documentation
 
-- [`POC/README.md`](POC/README.md): POC tools installation.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): architecture diagrams (Excalidraw version: `docs/architecture.excalidraw`).
-- `docs/fiche_description_initiale_fournie.md`: project description (in French).
-- `docs/scenario_format.md`: scenario format.
-- `docs/evaluation_protocol.md`: evaluation protocol.
-- `docs/decisions/`: design decisions.
-- `docs/open_questions.md`: open questions.
+- [Architecture](docs/ARCHITECTURE.md), [decisions](docs/decisions/) and [open questions](docs/open_questions.md)
+- [Scenario format](docs/scenario_format.md) and [evaluation protocol](docs/evaluation_protocol.md)
+- [Project description](docs/fiche_description_initiale_fournie.md) (in French)
+- [Data](data/README.md) and [POC](POC/README.md)

@@ -7,6 +7,9 @@ React, TypeScript and Vite. To install and start the project, see the [main READ
 | Install the dependencies | `npm --prefix frontend ci` |
 | Start the development server | `npm --prefix frontend run dev` |
 | Check types and build | `npm --prefix frontend run build` |
+| Check types only | `npm --prefix frontend run typecheck` |
+| Lint and check formatting (Biome) | `npm --prefix frontend run lint` |
+| Fix lint and formatting | `npm --prefix frontend run format` |
 | Add a dependency | `npm --prefix frontend install <package>` |
 
 - Open <http://localhost:5173>, not `127.0.0.1`: the API rejects other origins.

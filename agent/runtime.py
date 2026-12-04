@@ -28,13 +28,14 @@ def propose_scenario(
     """Run the agent until it submits a valid scenario. Raise `AgentError` otherwise."""
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": first_message(inputs)},
+        {"role": "user", "content": first_message(inputs, limits.max_frames)},
     ]
     tools = tool_specs(schema)
     try:
         # Frames the model received before its current reply. Frames cited by the previous version count:
         # that version was checked when saved.
         received_frames = frames_cited(inputs.previous)
+        sent_frames: list[float] = []  # every frame sent during the job; a time requested twice appears twice
         for _ in range(limits.max_model_calls):
             reply = client.chat.completions.create(
                 model=model, messages=messages, tools=tools, timeout=limits.request_timeout
@@ -43,19 +44,20 @@ def propose_scenario(
             if not reply.tool_calls:
                 messages.append({"role": "user", "content": "Call `get_frame` or `submit_scenario`."})
                 continue
-            new_frames: set[float] = set()  # sent in reply to this message: the model sees them only at its next call
             for call in reply.tool_calls:
-                content, scenario = run_tool(call, inputs, frames, validate, received_frames, new_frames)
+                content, scenario = run_tool(
+                    call, inputs, frames, validate, received_frames, sent_frames, limits.max_frames
+                )
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
                 if scenario is not None:
                     return AgentResult(scenario=scenario, messages=messages)
-            received_frames |= new_frames
+            received_frames.update(sent_frames)  # the model sees this reply's frames only at its next call
     except Exception as error:  # model, network, worker tools: the history is kept in every case
         raise AgentError(f"{type(error).__name__}: {error}", messages) from error
     raise AgentError(f"Limit reached: {limits.max_model_calls} model calls.", messages)
 
 
-def first_message(inputs: AgentInputs) -> str:
+def first_message(inputs: AgentInputs, max_frames: int) -> str:
     """Untrusted content goes into delimited blocks (see the system prompt)."""
     transcript = "\n".join(
         f"[{number}] {segment.start:.1f}-{segment.end:.1f}: {segment.text}"
@@ -64,6 +66,7 @@ def first_message(inputs: AgentInputs) -> str:
     changes = ", ".join(f"{time:.1f}" for time in inputs.screen_changes)
     parts = [
         f"Recording duration: {math.floor(inputs.duration * 10) / 10:.1f} s.",  # rounded down: never past the end
+        f"You can request at most {max_frames} frames with `get_frame`.",
         f"<context>\n{inputs.context}\n</context>",
         f"<transcript>\n{transcript}\n</transcript>",
         f"<screen_changes>\n{changes}\n</screen_changes>",
@@ -119,7 +122,8 @@ def run_tool(
     frames: FrameSource,
     validate: Validator,
     received_frames: set[float],
-    new_frames: set[float],
+    sent_frames: list[float],
+    max_frames: int,
 ) -> tuple[Any, Scenario | None]:
     """Return the tool message's content, and the scenario if it was submitted and is valid."""
     try:
@@ -133,8 +137,10 @@ def run_tool(
         time = arguments.get("time")
         if not is_number(time) or not 0 <= time <= inputs.duration:
             return f"Error: `time` must be a number between 0 and {inputs.duration}.", None
+        if len(sent_frames) >= max_frames:
+            return f"Error: limit of {max_frames} frames reached; submit the scenario with the frames already received.", None
         image = base64.b64encode(frames.get_frame(float(time))).decode()
-        new_frames.add(float(time))
+        sent_frames.append(float(time))
         return [
             {"type": "text", "text": f"Frame at {time} s:"},
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image}"}},

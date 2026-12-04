@@ -46,12 +46,12 @@ except AgentError as error:
   7. each speed-up inside the kept footage, that is the steps, touching steps merged.
 
   Until the backend writes its own, tested against these rules, `scripts/try_agent.py` has an untested stand-in.
-- `client`: an OpenAI-compatible client. Optional: `model` (default `qwen-3.8-27b`) and `limits` (`Limits(max_model_calls=30, request_timeout=600.0)`).
+- `client`: an OpenAI-compatible client. Optional: `model` (default `qwen-3.8-27b`) and `limits` (`Limits(max_model_calls=30, request_timeout=600.0, max_frames=60)`). Past `max_frames`, `get_frame` returns an error to the model, which can still submit; the first message states the limit.
 
 ## What the worker gets back and stores
 
 - On success, an `AgentResult`: `scenario`, which the worker checks again and saves as a new version, and `messages`, the full history of model and tool calls.
-- On failure (limit reached, model or network error, failure of `get_frame`), an `AgentError` whose `messages` holds the history up to the failure.
+- On failure (limit of model calls reached, model or network error, failure of `get_frame`), an `AgentError` whose `messages` holds the history up to the failure.
 
 The agent saves nothing and writes no log: storing the scenario and the history is the worker's job.
 

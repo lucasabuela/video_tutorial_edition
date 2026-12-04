@@ -50,6 +50,7 @@ class FrameSource(Protocol):
 class Limits:
     max_model_calls: int = 30
     request_timeout: float = 600.0  # seconds per model call
+    max_frames: int = 60  # images sent per job; each is sent again with every later model call
 
 
 @dataclass(frozen=True)

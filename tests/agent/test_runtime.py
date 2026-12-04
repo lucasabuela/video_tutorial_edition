@@ -138,6 +138,24 @@ def test_a_frame_outside_the_recording_is_refused() -> None:
     assert client.received[1][-1]["content"].startswith("Error")
 
 
+def test_frames_past_the_limit_are_refused_and_the_model_can_still_submit() -> None:
+    frames = FakeFrames()
+    client = FakeClient(
+        [tool_call("get_frame", {"time": number / 10}, f"call-{number}") for number in range(61)],
+        [tool_call("submit_scenario", scenario([]))],
+    )
+    result = run(client, frames=frames)
+    assert len(frames.requested) == 60
+    assert client.received[1][-1]["content"].startswith("Error: limit of 60 frames reached")
+    assert result.scenario == scenario([])
+
+
+def test_the_first_message_states_the_frame_limit() -> None:
+    client = FakeClient([tool_call("submit_scenario", scenario([]))])
+    run(client, limits=Limits(max_frames=5))
+    assert "You can request at most 5 frames with `get_frame`." in client.received[0][1]["content"]
+
+
 def test_a_reply_without_tool_call_is_answered_with_a_reminder() -> None:
     client = FakeClient("Let me think.", [tool_call("submit_scenario", scenario([]))])
     run(client)

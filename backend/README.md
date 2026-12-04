@@ -48,7 +48,7 @@ PostgreSQL does not restart on its own after the computer or Docker restarts.
 To change the tables:
 
 1. Run existing migrations: Alembic compares the models with your database.
-2. Change [`models.py`](database/models.py), then create a migration.
+2. Change the table's module in [`models/`](database/models/) (a new table also goes in [`models/__init__.py`](database/models/__init__.py)), then create a migration.
 3. **Review it.** Alembic does not detect every change and can mistake a renamed column for a deleted one, which would lose its data.
 4. Run it, test it, then commit it with the models.
 

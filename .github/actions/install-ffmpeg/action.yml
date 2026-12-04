@@ -1,0 +1,12 @@
+name: Install ffmpeg
+description: Installs the same ffmpeg and ffprobe as the API image, without apt.
+
+runs:
+  using: composite
+  steps:
+    - name: Copy ffmpeg from the Dockerfile's ffmpeg stage
+      shell: bash
+      run: |
+        docker build --target ffmpeg --output "type=local,dest=$RUNNER_TEMP/ffmpeg" .
+        echo "$RUNNER_TEMP/ffmpeg" >> "$GITHUB_PATH"
+        "$RUNNER_TEMP/ffmpeg/ffprobe" -version

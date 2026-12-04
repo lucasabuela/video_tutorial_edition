@@ -1,0 +1,30 @@
+# Frontend
+
+React, TypeScript and Vite. To install and start the project, see the [main README](../README.md). Run all commands from the root of the repository.
+
+| Action | Command |
+|---|---|
+| Install the dependencies | `npm --prefix frontend ci` |
+| Start the development server | `npm --prefix frontend run dev` |
+| Check types and build | `npm --prefix frontend run build` |
+| Add a dependency | `npm --prefix frontend install <package>` |
+
+- Open <http://localhost:5173>, not `127.0.0.1`: the API rejects other origins.
+- If port 5173 is already in use, Vite stops instead of using another port.
+- Vite forwards `/api` to `http://127.0.0.1:8000`. To use another address, set the `TUTOGEN_API_URL` environment variable when starting Vite. `backend/.env` does not apply to Vite.
+
+## Browser tests
+
+The Playwright tests are in `tests/frontend/`. Before running them for the first time, install their dependencies and Chromium:
+
+```bash
+(cd tests/frontend && npm ci && npx playwright install chromium)
+```
+
+Then run them, with PostgreSQL started:
+
+```bash
+npm --prefix tests/frontend test
+```
+
+They build the frontend and start their own servers on ports 8001, 5174 and 5175, with their own database and upload directory. They can run alongside the development servers, but not twice at the same time.

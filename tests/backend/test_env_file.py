@@ -35,4 +35,4 @@ def test_file_is_not_loaded_during_tests(monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_path_does_not_depend_on_the_current_directory() -> None:
     root = Path(__file__).resolve().parents[2]
-    assert env_file.ENV_FILE == root / "backend" / ".env"
+    assert root / "backend" / ".env" == env_file.ENV_FILE

@@ -77,6 +77,16 @@ uv run pytest
 
 PostgreSQL must be running. The tests recreate their own databases, whose names end with `_test`. Do not run pytest twice at the same time.
 
+## Lint and types
+
+```bash
+uv run ruff check --fix   # lint (rules in pyproject.toml)
+uv run ruff format        # format
+uv run mypy               # types, in strict mode
+```
+
+The pre-commit hooks run them on each commit, and CI runs them on every file (see [decision 0007](../docs/decisions/0007-lint-and-types.md)).
+
 ## Docker image
 
 Stop the development API first, because it also uses port 8000.

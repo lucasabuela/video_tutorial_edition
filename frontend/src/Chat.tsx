@@ -7,9 +7,14 @@ import {
   useState,
 } from "react";
 
-import { checkFile, type Recording, UploadError, uploadRecording } from "./api/recordings";
-import logoInverted from "./assets/centralesupelec-logo-inverted.png";
+import {
+  checkFile,
+  type Recording,
+  UploadError,
+  uploadRecording,
+} from "./api/recordings";
 import logo from "./assets/centralesupelec-logo.png";
+import logoInverted from "./assets/centralesupelec-logo-inverted.png";
 import "./Chat.css";
 
 type UploadState =
@@ -78,6 +83,7 @@ export function Chat() {
 
   // Keeps the latest message visible, including when its result appears.
   const lastStep = uploads.at(-1)?.state.step;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lastStep triggers the scroll.
   useEffect(() => {
     if (uploads.length > 0) end.current?.scrollIntoView({ block: "end" });
   }, [uploads.length, lastStep]);
@@ -149,8 +155,8 @@ export function Chat() {
 
       <main className="messages">
         <p className="message system">
-          Envoyez un enregistrement d’écran commenté : un fichier MP4 avec du son, de
-          5 minutes et 1 Go maximum.
+          Envoyez un enregistrement d’écran commenté : un fichier MP4 avec du son, de 5
+          minutes et 1 Go maximum.
         </p>
         {uploads.map((upload) => (
           <UploadMessages

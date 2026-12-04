@@ -14,6 +14,41 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Lint and types (pre-commit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the Python dependencies
+        run: uv sync --locked
+
+      - name: Install the frontend dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Cache the pre-commit hooks
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      # The same hooks as on developers' computers, where they can be skipped.
+      - name: Run all the hooks on all the files
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+
   python:
     name: Backend tests (pytest)
     runs-on: ubuntu-latest

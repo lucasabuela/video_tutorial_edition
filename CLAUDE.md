@@ -5,11 +5,15 @@ Capstone project P17: generate a video tutorial from a screen recording. The rec
 ## Commands
 
 - `uv sync` and `npm --prefix frontend ci`: install the dependencies (ffmpeg and Docker are also required).
+- `uv run pre-commit install`: once per clone, so each commit runs the checks below on its files.
 - `cp -n backend/.env.example backend/.env`: create the development settings, without replacing existing ones.
 - `docker compose up -d --wait`: start PostgreSQL, required by the API and the tests.
 - `uv run alembic upgrade head`: run the migrations. `uv run alembic revision --autogenerate -m "…"`: create one after changing the models, then review it.
 - `uv run pytest`: run the Python tests.
 - `npm --prefix frontend run build`: check types and build the frontend.
+- `uv run pre-commit run --all-files`: run every lint, format and type check, as CI does.
+- `uv run ruff check --fix` and `uv run ruff format`: lint and format Python. `uv run mypy`: check Python types (strict).
+- `npm --prefix frontend run lint` (`run format` to fix): lint and format the frontend with Biome.
 - `npm --prefix tests/frontend test`: run the Playwright tests. They use their own servers, database and upload directory. First run: `cd tests/frontend && npm ci && npx playwright install chromium`.
 - `uv run uvicorn backend.api.main:app --reload`: run the API.
 - `npm --prefix frontend run dev`: run the frontend.

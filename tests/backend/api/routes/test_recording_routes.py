@@ -3,7 +3,7 @@ import logging
 import socket
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from datetime import timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -43,8 +43,12 @@ def client(upload_dir: Path) -> Iterator[TestClient]:
 
 def count_rows(database: Engine) -> tuple[int, int]:
     with database.connect() as connection:
-        recordings = connection.scalar(select(func.count()).select_from(RecordingRow))
-        projects = connection.scalar(select(func.count()).select_from(ProjectRow))
+        recordings = connection.execute(
+            select(func.count()).select_from(RecordingRow)
+        ).scalar_one()
+        projects = connection.execute(
+            select(func.count()).select_from(ProjectRow)
+        ).scalar_one()
     return recordings, projects
 
 
@@ -212,7 +216,11 @@ def test_other_websites_are_not_allowed_to_upload(client: TestClient) -> None:
     ids=["empty", "invalid", "declared too large", "undeclared too large"],
 )
 def test_invalid_uploads_leave_no_file(
-    client: TestClient, upload_dir: Path, content: object, status: int, code: str
+    client: TestClient,
+    upload_dir: Path,
+    content: bytes | Iterable[bytes],
+    status: int,
+    code: str,
 ) -> None:
     response = client.post(URL, content=content, headers=MP4)
     assert (response.status_code, response.json()) == (status, {"code": code})

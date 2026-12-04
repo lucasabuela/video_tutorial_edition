@@ -1,0 +1,50 @@
+# Same checks locally (`uv run pre-commit install`) and in CI. The local hooks run
+# the versions locked in uv.lock and frontend/package-lock.json.
+exclude: ^POC/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-merge-conflict
+      # No video is versioned (see data/README.md).
+      - id: check-added-large-files
+        args: [--maxkb=1000]
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --no-sync ruff check --fix --force-exclude
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --no-sync ruff format --force-exclude
+        language: system
+        types_or: [python, pyi]
+      # The whole project: changing a signature can break another file.
+      - id: mypy
+        name: mypy
+        entry: uv run --no-sync mypy
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false
+      # Biome only finds frontend/biome.json when it runs from frontend/.
+      - id: biome
+        name: biome check
+        entry: >-
+          bash -c 'cd frontend && exec npm exec --no -- biome check --write
+          --no-errors-on-unmatched --files-ignore-unknown=true "${@#frontend/}"' --
+        language: system
+        files: ^frontend/
+      - id: tsc
+        name: tsc
+        entry: npm --prefix frontend run typecheck
+        language: system
+        files: ^frontend/
+        pass_filenames: false

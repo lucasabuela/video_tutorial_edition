@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO, get_type_hints
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -56,12 +56,14 @@ class RecordingConfig:
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "RecordingConfig":
-        values = {}
+        # `field.type` can be a string; the resolved hints are always classes.
+        types = get_type_hints(cls)
+        values: dict[str, Any] = {}
         for field in fields(cls):
             name = ENV_PREFIX + field.name.upper()
             if name in env:
                 try:
-                    values[field.name] = field.type(env[name])
+                    values[field.name] = types[field.name](env[name])
                 except ValueError as error:
                     raise ValueError(f"invalid value for {name}") from error
         return cls(**values)
@@ -235,9 +237,7 @@ class RecordingService:
                 # The project refers to this row, so it must be inserted first.
                 await session.flush()
                 session.add(
-                    ProjectRow(
-                        id=UUID(recording.project_id), recording_id=recording_id
-                    )
+                    ProjectRow(id=UUID(recording.project_id), recording_id=recording_id)
                 )
                 # Sends every INSERT now: after this, only COMMIT can fail.
                 await session.flush()
@@ -253,7 +253,10 @@ class RecordingService:
                 code = "upload_result_unknown"
             else:
                 logger.exception("Recording %s was not saved", recording.id)
-                video.unlink(missing_ok=True)
+                # Kept synchronous: this handler also runs on cancellation, and
+                # an `await` here could be cancelled again before the video is
+                # deleted. Deleting one file is a single short system call.
+                video.unlink(missing_ok=True)  # noqa: ASYNC240
                 code = _database_error_code(error)
             if isinstance(error, (SQLAlchemyError, OSError)):
                 raise UploadRejected(code) from error

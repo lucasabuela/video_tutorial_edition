@@ -10,7 +10,7 @@
 ## Decision
 
 - **Scope:** the agent only produces a draft scenario. `agent/runtime.py` exposes one function, called by the worker: `propose_scenario(inputs, frames, schema, validate, client, model, limits)`. The worker checks and saves the result; the agent never saves anything.
-- **Contract:** `agent/contract.py` defines the input types and the frame source's interface; the worker converts its own data to them. The worker passes in the scenario's JSON schema and a `validate` function returning the errors found in a scenario.
+- **Contract:** `agent/contract.py` defines the input types and the frame source's interface; the worker converts its own data to them. The worker passes in the scenario's JSON schema and a `validate` function returning the errors found in a scenario. `validate` enforces every rule that holds for any scenario, whoever wrote it (listed in `agent/README.md`): the backend needs the same rules for manual edits, and a single implementation cannot drift into rejecting, after the job, a draft the agent accepted. The runtime checks only the evidence, which is specific to the agent.
 - **Revision:** for a comment, the agent also receives the latest saved version and the new comment, without earlier comments.
 - **Input:** the first message contains only text: the context prompt, the timestamped transcript (numbered segments) and the times of screen changes, all produced by the worker's preprocessing. The agent requests the images it needs.
 - **Runtime:** a thin loop written in `agent/`, calling an OpenAI-compatible chat API with the `openai` SDK. No agent framework; LangGraph is reconsidered only if several agents are needed.

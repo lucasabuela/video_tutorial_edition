@@ -16,6 +16,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))  # to import `agent` when run as a script
@@ -23,7 +24,7 @@ sys.path.insert(0, str(ROOT))  # to import `agent` when run as a script
 from openai import OpenAI  # noqa: E402
 
 from agent.contract import AgentError, AgentInputs, Segment  # noqa: E402
-from agent.runtime import propose_scenario  # noqa: E402
+from agent.runtime import is_number, propose_scenario  # noqa: E402
 
 DEFAULT_DIR = ROOT / "POC/videos/YTDown.com_YouTube_Media_6YfZ_gcmdtE_Tutoriel-Regressi-Fonctions-basiques_001_720p"
 SCHEMA = json.loads((ROOT / "tests/fixtures/draft_scenario_schema.json").read_text())
@@ -65,27 +66,82 @@ class FfmpegFrames:
         return subprocess.run(command, capture_output=True, check=True).stdout
 
 
-def make_validate(total: float):
-    """Stands in for the worker's check of the draft format."""
+def make_validate(total: float, segments: list[Segment]):
+    """Stands in for the worker's `validate`: the rules of any scenario, listed in agent/README.md."""
 
-    def validate(scenario: dict) -> list[str]:
-        errors = [f"missing field `{key}`" for key in SCHEMA["required"] if key not in scenario]
+    def validate(scenario: Any) -> list[str]:
+        errors = type_errors(scenario)
         if errors:
-            return errors
-        if not scenario["steps"]:
+            return errors  # the other rules rely on the types
+        steps, speedups = scenario["steps"], scenario["speedups"]
+        if not steps:
             errors.append("there is no step")
-        for index, step in enumerate(scenario["steps"], start=1):
-            missing = [key for key in ("start", "end", "title", "text", "evidence") if key not in step]
-            if missing or not isinstance(step["evidence"], dict) or {"segments", "frames"} - step["evidence"].keys():
-                errors.append(f"step {index} lacks fields: {missing or 'evidence.segments / evidence.frames'}")
-            elif not 0 <= step["start"] < step["end"] <= total:
-                errors.append(f"step {index}: the interval must satisfy 0 <= start < end <= {total}")
-        for index, speedup in enumerate(scenario["speedups"], start=1):
-            if not {"start", "end", "factor"} <= speedup.keys() or speedup["factor"] <= 1:
-                errors.append(f"speed-up {index} needs start, end and a factor greater than 1")
+        for kind, items in (("step", steps), ("speed-up", speedups)):
+            for index, item in enumerate(items, start=1):
+                if not 0 <= item["start"] < item["end"] <= total:
+                    errors.append(f"{kind} {index}: the interval must satisfy 0 <= start < end <= {total}")
+        for index in range(1, len(steps)):
+            if steps[index]["start"] < steps[index - 1]["end"]:
+                errors.append(f"step {index + 1} starts before the end of step {index}")
+        ordered = sorted(enumerate(speedups, start=1), key=lambda pair: pair[1]["start"])
+        for (first, before), (second, after) in zip(ordered, ordered[1:]):
+            if after["start"] < before["end"]:
+                errors.append(f"speed-ups {first} and {second} overlap")
+        kept: list[list[float]] = []  # the steps, touching steps merged
+        for step in sorted(steps, key=lambda step: step["start"]):
+            if kept and step["start"] <= kept[-1][1]:
+                kept[-1][1] = max(kept[-1][1], step["end"])
+            else:
+                kept.append([step["start"], step["end"]])
+        for index, speedup in enumerate(speedups, start=1):
+            if speedup["factor"] <= 1:
+                errors.append(f"speed-up {index}: the factor must be greater than 1")
+            for number, segment in enumerate(segments):
+                if segment.start < speedup["end"] and speedup["start"] < segment.end:
+                    errors.append(f"speed-up {index} overlaps transcript segment {number}")
+            if not any(start <= speedup["start"] and speedup["end"] <= end for start, end in kept):
+                errors.append(f"speed-up {index} is not inside the steps: what lies outside them is cut")
         return errors
 
     return validate
+
+
+def type_errors(scenario: Any) -> list[str]:
+    """Structure and types of the draft scenario format."""
+    if not isinstance(scenario, dict):
+        return ["the scenario must be an object"]
+    errors = [f"missing field `{key}`" for key in SCHEMA["required"] if key not in scenario]
+    if errors:
+        return errors
+    if not isinstance(scenario["title"], str):
+        errors.append("`title` must be a string")
+    if not isinstance(scenario["steps"], list) or not isinstance(scenario["speedups"], list):
+        return errors + ["`steps` and `speedups` must be lists"]
+    for index, step in enumerate(scenario["steps"], start=1):
+        if not isinstance(step, dict) or {"start", "end", "title", "text", "evidence"} - step.keys():
+            errors.append(f"step {index} needs start, end, title, text and evidence")
+        elif not (is_number(step["start"]) and is_number(step["end"])
+                  and isinstance(step["title"], str) and isinstance(step["text"], str)):
+            errors.append(f"step {index}: start and end must be numbers, title and text strings")
+        elif not evidence_is_well_typed(step["evidence"]):
+            errors.append(f"step {index}: evidence needs `segments`, a list of integers, and `frames`, a list of numbers")
+    for index, speedup in enumerate(scenario["speedups"], start=1):
+        if not isinstance(speedup, dict) or {"start", "end", "factor"} - speedup.keys():
+            errors.append(f"speed-up {index} needs start, end and factor")
+        elif not all(is_number(speedup[key]) for key in ("start", "end", "factor")):
+            errors.append(f"speed-up {index}: start, end and factor must be numbers")
+    return errors
+
+
+def evidence_is_well_typed(evidence: Any) -> bool:
+    """As in JSON Schema, an integer may be written 3.0."""
+    return (
+        isinstance(evidence, dict)
+        and isinstance(evidence.get("segments"), list)
+        and isinstance(evidence.get("frames"), list)
+        and all(is_number(number) and float(number).is_integer() for number in evidence["segments"])
+        and all(is_number(time) for time in evidence["frames"])
+    )
 
 
 def api_key() -> str:
@@ -112,7 +168,7 @@ def main() -> None:
     output = ROOT / "data" / "runs" / directory.name / datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
     output.mkdir(parents=True)
     try:
-        result = propose_scenario(inputs, FfmpegFrames(video), SCHEMA, make_validate(total), client)
+        result = propose_scenario(inputs, FfmpegFrames(video), SCHEMA, make_validate(total, segments), client)
     except AgentError as error:
         (output / "history.json").write_text(json.dumps(error.messages, ensure_ascii=False, indent=2))
         sys.exit(f"Failed after {time.monotonic() - started:.0f} s: {error}")

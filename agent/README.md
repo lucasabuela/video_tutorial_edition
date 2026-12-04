@@ -36,7 +36,16 @@ except AgentError as error:
 - `inputs`: the preprocessing results, converted to `AgentInputs`. Segments are numbered by their position in the list; the model cites them by that number.
 - `frames`: any object with a method `get_frame(time: float) -> bytes` returning the frame at `time` seconds as JPEG. It must succeed for any time between 0 and `duration`: past the last frame, which the audio can outlast, it returns the last frame. Its tests belong with the worker, on a video generated with ffmpeg whose audio outlasts its video.
 - `schema`: the scenario's JSON schema. It becomes the parameters of the `submit_scenario` tool. Until the backend defines it, a draft is in [`tests/fixtures/draft_scenario_schema.json`](../tests/fixtures/draft_scenario_schema.json).
-- `validate`: a function returning the list of errors found in a scenario (empty if valid). It must guarantee the structure that the evidence check relies on: `steps`, each with numeric `start` and `end` and `evidence.segments` and `evidence.frames`.
+- `validate`: a function returning the list of errors found in a scenario (empty if valid). It enforces every rule that holds for any scenario, whoever wrote it, since the backend needs the same rules for manual edits; the runtime checks only the evidence, which is specific to the agent. The rules, for the draft format:
+  1. the structure and types of the format: required fields; strings, numbers and integers where expected (`steps` and `speedups` are lists, `evidence.segments` and `evidence.frames` too);
+  2. at least one step;
+  3. `0 <= start < end <= duration`, for steps and speed-ups;
+  4. steps in chronological order, without overlap (touching is allowed);
+  5. speed-ups without overlap between them, each with a factor greater than 1;
+  6. no speed-up overlapping a transcript segment (touching is allowed);
+  7. each speed-up inside the kept footage, that is the steps, touching steps merged.
+
+  Until the backend writes its own, tested against these rules, `scripts/try_agent.py` has an untested stand-in.
 - `client`: an OpenAI-compatible client. Optional: `model` (default `qwen-3.8-27b`) and `limits` (`Limits(max_model_calls=30, request_timeout=600.0)`).
 
 ## What the worker gets back and stores

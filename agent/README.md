@@ -22,7 +22,7 @@ inputs = AgentInputs(
     screen_changes=[26.0, 83.3, ...],
     context="Tutorial on Regressi",
     previous=None,  # for a revision: the latest saved version
-    comment=None,   # for a revision: the user's comment
+    comment=None,  # for a revision: the user's comment
 )
 client = OpenAI(base_url="https://llm.aristote.education/v1", api_key=...)
 try:

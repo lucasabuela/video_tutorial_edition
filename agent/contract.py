@@ -1,4 +1,6 @@
-"""Types exchanged between the worker and the agent (see docs/decisions/0008-minimal-agent.md).
+"""Types exchanged between the worker and the agent.
+
+See docs/decisions/0008-minimal-agent.md.
 
 The agent defines them; the worker converts its own data to them.
 """
@@ -9,7 +11,8 @@ from typing import Any, Protocol
 
 Scenario = dict[str, Any]
 
-# Returns the errors found in a scenario; an empty list means it is valid. Provided by the worker.
+# Returns the errors found in a scenario; an empty list means it is valid.
+# Provided by the worker.
 Validator = Callable[[Scenario], list[str]]
 
 
@@ -40,8 +43,9 @@ class FrameSource(Protocol):
     def get_frame(self, time: float) -> bytes:
         """Return the frame of the recording at `time` seconds, as JPEG bytes.
 
-        Must succeed for any time between 0 and `AgentInputs.duration`: past the last frame, which the audio can
-        outlast, return the last frame. Any exception, or an empty result, fails the job.
+        Must succeed for any time between 0 and `AgentInputs.duration`: past the last
+        frame, which the audio can outlast, return the last frame. Any exception, or an
+        empty result, fails the job.
         """
         ...
 
@@ -50,7 +54,9 @@ class FrameSource(Protocol):
 class Limits:
     max_model_calls: int = 30
     request_timeout: float = 600.0  # seconds per model call
-    max_frames: int = 60  # images sent per job; each is sent again with every later model call
+    max_frames: int = (
+        60  # images sent per job; each is sent again with every later model call
+    )
 
 
 @dataclass(frozen=True)

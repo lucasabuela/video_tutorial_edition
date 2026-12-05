@@ -1,4 +1,6 @@
-# Development database. The API still runs with uv (see backend/README.md).
+# Development environment: PostgreSQL, the API and the frontend (see
+# docs/decisions/0009-development-containers.md). The API and the frontend can
+# also run on the host with uv and npm; then start only PostgreSQL.
 name: tutogen
 
 services:
@@ -12,6 +14,7 @@ services:
       POSTGRES_PASSWORD: tutogen
       POSTGRES_DB: tutogen
     ports:
+      # Published for the tests and for an API run on the host.
       - "127.0.0.1:5432:5432"
     volumes:
       # Since version 18, the image stores its data in a subdirectory of this path.
@@ -23,6 +26,59 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  backend:
+    build: .
+    # 0.0.0.0: published ports reach the container's network interface, not its
+    # loopback. The reload polls only the mounted code, not the image's .venv.
+    command:
+      - uv
+      - run
+      - --no-sync
+      - uvicorn
+      - backend.api.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+      - --reload-dir
+      - backend
+      - --reload-dir
+      - agent
+    environment:
+      # Inside a container, localhost is the container itself. Takes priority
+      # over backend/.env, which is written for an API run on the host.
+      TUTOGEN_DATABASE_URL: postgresql+psycopg://tutogen:tutogen@postgres:5432/tutogen
+    ports:
+      # No authentication yet: only reachable from this computer.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # Only the code and the data: mounting the whole repository would hide the
+      # image's .venv behind the host's, whose binaries are built for macOS.
+      - ./backend:/app/backend
+      - ./agent:/app/agent
+      - ./alembic.ini:/app/alembic.ini:ro
+      # Same upload directory as an API run on the host: never run both at once.
+      - ./data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    environment:
+      # The proxy runs in this container: 127.0.0.1 would be the frontend itself.
+      TUTOGEN_API_URL: http://backend:8000
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend:/app
+      # Keeps the image's node_modules (Linux binaries) in front of the host's.
+      # After changing the dependencies: docker compose up -d --build -V.
+      - /app/node_modules
+    depends_on:
+      - backend
 
 volumes:
   postgres-data:

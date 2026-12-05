@@ -25,11 +25,11 @@ Upload limits can also be changed: see `RecordingConfig` in [`recording_service.
 
 ## Database
 
-Docker Compose runs PostgreSQL, separately from the API. Each developer has their own database, and its data is kept in a Docker volume. Videos stay on disk.
+Docker Compose runs PostgreSQL, in its own container. Each developer has their own database, and its data is kept in a Docker volume. Videos stay on disk.
 
 | Action | Command |
 |---|---|
-| Start PostgreSQL | `docker compose up -d --wait` |
+| Start PostgreSQL only | `docker compose up -d --wait postgres` |
 | Check that it is running | `docker compose ps` |
 | Open the database | `docker compose exec postgres psql -U tutogen` |
 | Stop PostgreSQL and keep the data | `docker compose stop` |
@@ -41,6 +41,7 @@ PostgreSQL does not restart on its own after the computer or Docker restarts.
 | Action | Command |
 |---|---|
 | Run new migrations | `uv run alembic upgrade head` |
+| Run them without uv on the host | `docker compose run --rm backend uv run --no-sync alembic upgrade head` |
 | Create a migration | `uv run alembic revision --autogenerate -m "add title"` |
 | Compare the models with the database | `uv run alembic check` |
 | Show the SQL for all migrations, without running it | `uv run alembic upgrade head --sql` |
@@ -65,7 +66,7 @@ Never modify a merged migration: create a new one.
 
   ```bash
   docker compose down -v
-  docker compose up -d --wait
+  docker compose up -d --wait postgres
   uv run alembic upgrade head
   ```
 
@@ -89,18 +90,14 @@ The pre-commit hooks run them on each commit, and CI runs them on every file (se
 
 ## Docker image
 
-Stop the development API first, because it also uses port 8000.
+The [`Dockerfile`](../Dockerfile) builds the API image. In development, the `backend` service of `compose.yaml` uses it with the code mounted from the host and automatic reload (see the [main README](../README.md#start) and [decision 0009](../docs/decisions/0009-development-containers.md)).
 
-```bash
-docker compose up -d --wait
-uv run alembic upgrade head
-docker build -t tutogen .
-docker run --rm --network tutogen_default \
-  -e TUTOGEN_DATABASE_URL=postgresql+psycopg://tutogen:tutogen@postgres:5432/tutogen \
-  -p 127.0.0.1:8000:8000 -v tutogen-uploads:/app/data/uploads tutogen
-```
+| Action | Command |
+|---|---|
+| Rebuild after changing `uv.lock` | `docker compose up -d --build --wait backend` |
+| Follow the logs | `docker compose logs -f backend` |
+| Open a shell in the container | `docker compose exec backend bash` |
 
-- Inside a container, `localhost` is the container itself. On the Compose network, PostgreSQL is called `postgres`.
-- The image does not include `backend/.env`. The `tutogen-uploads` volume keeps the videos when the container is removed.
-- **There is no authentication yet.** Keep `127.0.0.1` in the port setting: without it, other machines may be able to reach the API.
-- This container uses the same database as the development API, but a different video directory: each one only has the videos it received.
+- Inside a container, `localhost` is the container itself. On the Compose network, PostgreSQL is called `postgres`; `compose.yaml` sets `TUTOGEN_DATABASE_URL` accordingly, which takes priority over `backend/.env`.
+- The image does not include `backend/.env`. Videos are written to `data/` on the host, the same directory as an API run with uv: **never run both at once.**
+- **There is no authentication yet.** Keep `127.0.0.1` in the port settings: without it, other machines may be able to reach the API.

@@ -12,35 +12,51 @@ Requires uv, Node.js 22.20+, Docker with Compose, and ffmpeg (on macOS, `brew in
 uv sync
 npm --prefix frontend ci
 cp -n backend/.env.example backend/.env   # keeps an existing .env
-docker compose up -d --wait               # starts PostgreSQL
+docker compose up -d --wait postgres      # starts PostgreSQL
 uv run alembic upgrade head               # creates the tables
 uv run pre-commit install                 # checks each commit (once per clone)
 ```
 
 ## Start
 
+Choose one of the two ways. **Never run both at once:** they share the upload directory.
+
+**In containers** (PostgreSQL, API and frontend, with automatic reload):
+
 ```bash
-docker compose up -d --wait                    # PostgreSQL, in the background
+docker compose up -d --build --wait
+docker compose logs -f backend frontend   # optional: follow the logs
+```
+
+**On the host:**
+
+```bash
+docker compose up -d --wait postgres           # PostgreSQL, in the background
 uv run uvicorn backend.api.main:app --reload   # API, in a first terminal
 npm --prefix frontend run dev                  # frontend, in a second terminal
 ```
 
 Then open <http://localhost:5173> (not `127.0.0.1`).
 
-To stop, press `Ctrl+C` in both terminals, then run `docker compose stop`. The data is kept.
+To stop, run `docker compose stop` (and press `Ctrl+C` in the terminals on the host). The data is kept.
+
+See [decision 0009](docs/decisions/0009-development-containers.md) for how the containers reach each other.
 
 ## After a `git pull`
 
 ```bash
 uv sync
 npm --prefix frontend ci
-docker compose up -d --wait
+docker compose up -d --wait postgres
 uv run alembic upgrade head
+docker compose up -d --build -V --wait   # only if you use the containers
 ```
+
+`-V` recreates the frontend container's `node_modules`, which would otherwise keep the old dependencies.
 
 ## Test
 
-PostgreSQL must be running. The tests never use the development database. Before running the browser tests for the first time, [install Chromium](frontend/README.md#browser-tests).
+PostgreSQL must be running. The tests run on the host and never use the development database. Before running the browser tests for the first time, [install Chromium](frontend/README.md#browser-tests).
 
 ```bash
 uv run pytest                      # backend

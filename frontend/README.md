@@ -16,6 +16,13 @@ React, TypeScript and Vite. To install and start the project, see the [main READ
 - If port 5173 is already in use, Vite stops instead of using another port.
 - Vite forwards `/api` to `http://127.0.0.1:8000`. To use another address, set the `TUTOGEN_API_URL` environment variable when starting Vite. `backend/.env` does not apply to Vite.
 
+## Container
+
+`compose.yaml` can also run Vite in a container, built from [`Dockerfile`](Dockerfile) (for development only), with `frontend/` mounted from the host. There, `TUTOGEN_API_URL` is `http://backend:8000`: inside the container, `127.0.0.1` is the container itself. See [decision 0009](../docs/decisions/0009-development-containers.md).
+
+- The container has its own `node_modules`, with Linux binaries. After changing the dependencies, rebuild it and renew that volume: `docker compose up -d --build -V --wait frontend`.
+- Lint, format and type checks still run on the host.
+
 ## Browser tests
 
 The Playwright tests are in `tests/frontend/`. Before running them for the first time, install their dependencies and Chromium:

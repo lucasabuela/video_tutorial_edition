@@ -7,7 +7,8 @@ Capstone project P17: generate a video tutorial from a screen recording. The rec
 - `uv sync` and `npm --prefix frontend ci`: install the dependencies (ffmpeg and Docker are also required).
 - `uv run pre-commit install`: once per clone, so each commit runs the checks below on its files.
 - `cp -n backend/.env.example backend/.env`: create the development settings, without replacing existing ones.
-- `docker compose up -d --wait`: start PostgreSQL, required by the API and the tests.
+- `docker compose up -d --wait postgres`: start PostgreSQL only, required by the API and the tests.
+- `docker compose up -d --build --wait`: run PostgreSQL, the API and the frontend in containers, with the code mounted and automatic reload (`-V` after a dependency change). Never at the same time as the API run with uv: they share `data/`.
 - `uv run alembic upgrade head`: run the migrations. `uv run alembic revision --autogenerate -m "…"`: create one after changing the models, then review it.
 - `uv run pytest`: run the Python tests.
 - `npm --prefix frontend run build`: check types and build the frontend.
@@ -15,8 +16,8 @@ Capstone project P17: generate a video tutorial from a screen recording. The rec
 - `uv run ruff check --fix` and `uv run ruff format`: lint and format Python. `uv run mypy`: check Python types (strict).
 - `npm --prefix frontend run lint` (`run format` to fix): lint and format the frontend with Biome.
 - `npm --prefix tests/frontend test`: run the Playwright tests. They use their own servers, database and upload directory. First run: `cd tests/frontend && npm ci && npx playwright install chromium`.
-- `uv run uvicorn backend.api.main:app --reload`: run the API.
-- `npm --prefix frontend run dev`: run the frontend.
+- `uv run uvicorn backend.api.main:app --reload`: run the API on the host.
+- `npm --prefix frontend run dev`: run the frontend on the host.
 - `uv run python scripts/try_agent.py [recording dir] [context]`: run the agent with the real model on a POC recording (needs `ARISTOTE_API_KEY` in `.env`; see `agent/README.md`).
 - `uv add <package>` (`--dev` for tools) or `npm --prefix frontend install <package>`: add a dependency.
 

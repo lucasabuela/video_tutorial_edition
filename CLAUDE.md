@@ -17,6 +17,7 @@ Capstone project P17: generate a video tutorial from a screen recording. The rec
 - `npm --prefix tests/frontend test`: run the Playwright tests. They use their own servers, database and upload directory. First run: `cd tests/frontend && npm ci && npx playwright install chromium`.
 - `uv run uvicorn backend.api.main:app --reload`: run the API.
 - `npm --prefix frontend run dev`: run the frontend.
+- `uv run python scripts/try_agent.py [recording dir] [context]`: run the agent with the real model on a POC recording (needs `ARISTOTE_API_KEY` in `.env`; see `agent/README.md`).
 - `uv add <package>` (`--dev` for tools) or `npm --prefix frontend install <package>`: add a dependency.
 
 ## Architecture

@@ -1,0 +1,1869 @@
+<!doctype html>
+<!--
+  Static mockup of the tutogen interface: it fixes the look, not the behavior.
+  It loads the real design tokens of the frontend, so it also checks them.
+  Open it directly in a browser. The controls at the bottom switch views and themes.
+  See frontend/DESIGN.md and docs/decisions/0010-visual-identity.md.
+-->
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>tutogen : maquette</title>
+    <link rel="stylesheet" href="../../frontend/src/styles/tokens.css" />
+    <link rel="stylesheet" href="../../frontend/src/styles/global.css" />
+    <style>
+      /* ---------- Shell: sidebar, source column, work panel ---------- */
+
+      body {
+        height: 100dvh;
+        overflow: hidden;
+      }
+
+      .app {
+        display: grid;
+        grid-template-columns: 248px minmax(420px, 1fr) minmax(460px, 1fr);
+        height: 100dvh;
+      }
+
+      body[data-sidebar="collapsed"] .app {
+        grid-template-columns: 64px minmax(420px, 1fr) minmax(460px, 1fr);
+      }
+
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        letter-spacing: -0.01em;
+      }
+
+      button {
+        font: inherit;
+        color: inherit;
+      }
+
+      .icon {
+        width: 18px;
+        height: 18px;
+        flex: none;
+        stroke: currentcolor;
+        stroke-width: 1.75;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+      }
+
+      /* ---------- Buttons ---------- */
+
+      .button {
+        display: inline-flex;
+        gap: var(--s-2);
+        align-items: center;
+        justify-content: center;
+        min-height: 40px;
+        padding: 0 var(--s-4);
+        border: 1px solid transparent;
+        border-radius: var(--r-sm);
+        background: var(--action);
+        color: var(--on-action);
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .button.secondary {
+        border-color: var(--line-strong);
+        background: transparent;
+        color: var(--ink);
+      }
+
+      .button.small {
+        min-height: 32px;
+        padding: 0 var(--s-3);
+        font-size: 14px;
+      }
+
+      .button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .link-button {
+        padding: 0;
+        border: 0;
+        background: none;
+        font-size: 14px;
+        text-decoration: underline;
+        text-decoration-color: var(--line-strong);
+        text-underline-offset: 3px;
+        cursor: pointer;
+      }
+
+      /* ---------- State badges: a dot and a label, never the color alone ---------- */
+
+      .badge {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--badge, var(--muted)) 12%, transparent);
+        color: var(--badge, var(--muted));
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+        width: fit-content;
+      }
+
+      /* In the sidebar, the group already says the state: a plain line of text is enough. */
+      .project .badge {
+        padding: 0;
+        background: none;
+        font-weight: 500;
+      }
+
+      .project .badge:not(.danger) {
+        color: var(--muted);
+      }
+
+      .badge.action {
+        --badge: var(--action);
+      }
+      .badge.success {
+        --badge: var(--success);
+      }
+      .badge.warning {
+        --badge: var(--warning);
+      }
+      .badge.danger {
+        --badge: var(--danger);
+      }
+
+      /* ---------- Sidebar ---------- */
+
+      .sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: var(--s-4);
+        min-width: 0;
+        padding: var(--s-4) var(--s-3);
+        overflow-y: auto;
+        border-right: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      .sidebar-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--s-2);
+        padding-inline: var(--s-2);
+      }
+
+      .brand {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .brand img {
+        display: block;
+        width: 132px;
+        height: auto;
+      }
+
+      .brand strong {
+        font-size: 15px;
+        letter-spacing: -0.01em;
+      }
+
+      .icon-button {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        flex: none;
+        padding: 0;
+        border: 0;
+        border-radius: var(--r-sm);
+        background: none;
+        color: var(--muted);
+        cursor: pointer;
+      }
+
+      .icon-button:hover {
+        background: color-mix(in srgb, var(--ink) 6%, transparent);
+        color: var(--ink);
+      }
+
+      .new-project {
+        justify-content: flex-start;
+        width: 100%;
+      }
+
+      .nav-label {
+        padding-inline: var(--s-2);
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .project-group {
+        display: flex;
+        flex-direction: column;
+        gap: var(--s-1);
+      }
+
+      .project-group summary {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding-block: var(--s-1);
+        cursor: pointer;
+        list-style: none;
+      }
+
+      .project-group summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .project-group summary .chevron {
+        width: 14px;
+        height: 14px;
+      }
+
+      .project-group[open] summary .chevron {
+        rotate: 90deg;
+      }
+
+      .group-count {
+        margin-left: auto;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Collapsed sidebar: a group becomes a thin separator. */
+      body[data-sidebar="collapsed"] .project-group summary {
+        height: 1px;
+        margin: var(--s-1) var(--s-2);
+        padding: 0;
+        overflow: hidden;
+        background: var(--line);
+      }
+
+      .projects {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .project {
+        display: flex;
+        gap: var(--s-2);
+        align-items: center;
+        padding: var(--s-2);
+        border-radius: var(--r-sm);
+        cursor: pointer;
+      }
+
+      .project:hover {
+        background: color-mix(in srgb, var(--ink) 5%, transparent);
+      }
+
+      .project[aria-current="page"] {
+        background: var(--tint);
+      }
+
+      .project-initial {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        flex: none;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .project-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .project-name {
+        overflow: hidden;
+        font-size: 14px;
+        font-weight: 550;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .sidebar-bottom {
+        margin-top: auto;
+        padding: var(--s-2);
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      body[data-sidebar="collapsed"] .sidebar {
+        align-items: center;
+        padding-inline: var(--s-2);
+      }
+
+      body[data-sidebar="collapsed"] :is(.brand, .nav-label, .project-text, .sidebar-bottom, .new-project span) {
+        display: none;
+      }
+
+      body[data-sidebar="collapsed"] .sidebar-top {
+        padding: 0;
+      }
+
+      body[data-sidebar="collapsed"] .new-project {
+        width: 40px;
+        padding: 0;
+        justify-content: center;
+      }
+
+      /* ---------- Source column ---------- */
+
+      .source {
+        display: flex;
+        flex-direction: column;
+        gap: var(--s-4);
+        min-width: 0;
+        padding: var(--s-5);
+        overflow-y: auto;
+        border-right: 1px solid var(--line);
+      }
+
+      .project-header {
+        display: flex;
+        gap: var(--s-3);
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .project-header h1 {
+        font-size: 20px;
+        font-weight: 650;
+      }
+
+      .column-label {
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .dropzone {
+        display: grid;
+        flex: 1;
+        place-content: center;
+        justify-items: center;
+        gap: var(--s-3);
+        min-height: 360px;
+        padding: var(--s-6);
+        border: 2px dashed var(--line-strong);
+        border-radius: var(--r-lg);
+        background: var(--surface);
+        text-align: center;
+        cursor: pointer;
+      }
+
+      .dropzone:hover {
+        border-color: var(--action);
+        background: color-mix(in srgb, var(--action) 4%, var(--surface));
+      }
+
+      .dropzone-plus {
+        display: grid;
+        place-items: center;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        background: var(--tint);
+        color: var(--action);
+      }
+
+      .dropzone-plus .icon {
+        width: 28px;
+        height: 28px;
+      }
+
+      .dropzone strong {
+        font-size: 18px;
+      }
+
+      .hint {
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .playing-banner {
+        display: flex;
+        gap: var(--s-3);
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--s-2) var(--s-3);
+        border-radius: var(--r-sm);
+        background: var(--tint);
+        font-size: 14px;
+      }
+
+      .player {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        background: var(--surface);
+      }
+
+      /* A drawn stand-in for a frame of the screen recording. */
+      .frame {
+        position: relative;
+        display: grid;
+        grid-template-rows: 22px 1fr;
+        aspect-ratio: 16 / 9;
+        padding: 14px;
+        background: #1c252b;
+      }
+
+      .frame-window {
+        display: grid;
+        grid-template-columns: 22% 1fr;
+        overflow: hidden;
+        border-radius: 6px;
+        background: #f4f6f7;
+      }
+
+      .frame-bar {
+        grid-column: 1 / -1;
+        height: 22px;
+        background: #e3e7ea;
+      }
+
+      .frame-nav {
+        padding: 10px;
+        background: #eaedf0;
+      }
+
+      .frame-nav i,
+      .frame-main i {
+        display: block;
+        height: 7px;
+        margin-bottom: 8px;
+        border-radius: 4px;
+        background: #cfd6db;
+      }
+
+      .frame-main {
+        padding: 14px 18px;
+      }
+
+      .frame-main i:nth-child(1) {
+        width: 45%;
+        height: 10px;
+        background: #9aa7af;
+      }
+      .frame-main i:nth-child(2) {
+        width: 80%;
+      }
+      .frame-main i:nth-child(3) {
+        width: 70%;
+      }
+      .frame-main .frame-button {
+        width: 22%;
+        height: 18px;
+        margin-top: 14px;
+        border-radius: 4px;
+        background: #62003b;
+      }
+
+      .frame-cursor {
+        position: absolute;
+        right: 37%;
+        bottom: 26%;
+        width: 14px;
+        height: 14px;
+        border: 2px solid #fff;
+        border-radius: 50%;
+        background: rgb(255 255 255 / 30%);
+      }
+
+      .player-controls {
+        display: flex;
+        gap: var(--s-3);
+        align-items: center;
+        padding: var(--s-2) var(--s-3);
+        font-size: 14px;
+      }
+
+      .player-controls .file-meta {
+        margin-left: auto;
+        color: var(--muted);
+      }
+
+      /* ---------- Timeline ---------- */
+
+      .timeline {
+        --duration: 192;
+        display: flex;
+        flex-direction: column;
+        gap: var(--s-2);
+        padding: var(--s-4);
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        background: var(--surface);
+      }
+
+      .timeline-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        font-size: 14px;
+      }
+
+      .timeline-head strong {
+        font-size: 14px;
+      }
+
+      .ruler {
+        position: relative;
+        height: 18px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .ruler time {
+        position: absolute;
+        left: calc(var(--at) / var(--duration) * 100%);
+        translate: -50% 0;
+      }
+
+      .ruler time:first-child {
+        translate: 0 0;
+      }
+
+      .track {
+        position: relative;
+        height: 48px;
+        border-radius: var(--r-sm);
+        /* What is between steps is cut: hatched. */
+        background: repeating-linear-gradient(
+          -45deg,
+          color-mix(in srgb, var(--ink) 7%, transparent) 0 6px,
+          transparent 6px 12px
+        );
+        outline: 1px solid var(--line);
+      }
+
+      .segment {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: calc(var(--start) / var(--duration) * 100%);
+        width: calc((var(--end) - var(--start)) / var(--duration) * 100%);
+        display: grid;
+        place-items: center;
+        border: 1px solid color-mix(in srgb, var(--action) 55%, transparent);
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--action) 22%, var(--surface));
+        color: var(--action);
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .segment[aria-selected="true"] {
+        z-index: 1;
+        border-color: var(--action);
+        background: var(--action);
+        color: var(--on-action);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--action) 25%, transparent);
+      }
+
+      .handle {
+        position: absolute;
+        top: -4px;
+        bottom: -4px;
+        display: grid;
+        place-items: center;
+        width: 12px;
+        border-radius: 4px;
+        background: var(--ink);
+        cursor: ew-resize;
+      }
+
+      .handle::after {
+        width: 2px;
+        height: 16px;
+        border-inline: 1px solid var(--bg);
+        content: "";
+      }
+
+      .handle.start {
+        left: -7px;
+      }
+      .handle.end {
+        right: -7px;
+      }
+
+      .handle-time {
+        position: absolute;
+        top: calc(100% + 6px);
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: var(--ink);
+        color: var(--bg);
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      /* Speech cuts: proposed (orange, still kept) or accepted (hatched, removed). */
+      .cut {
+        position: absolute;
+        z-index: 2;
+        top: 0;
+        bottom: 0;
+        left: calc(var(--start) / var(--duration) * 100%);
+        width: calc((var(--end) - var(--start)) / var(--duration) * 100%);
+        min-width: 4px;
+      }
+
+      .cut.proposed {
+        border-inline: 2px solid var(--warning);
+        background: color-mix(in srgb, var(--warning) 35%, transparent);
+      }
+
+      .cut.accepted {
+        background: repeating-linear-gradient(
+          -45deg,
+          var(--surface) 0 3px,
+          color-mix(in srgb, var(--ink) 25%, var(--surface)) 3px 6px
+        );
+      }
+
+      .playhead {
+        position: absolute;
+        z-index: 3;
+        top: -6px;
+        bottom: -6px;
+        left: calc(var(--at) / var(--duration) * 100%);
+        width: 2px;
+        background: var(--ink);
+        pointer-events: none;
+      }
+
+      .playhead::before {
+        position: absolute;
+        top: 0;
+        left: -4px;
+        width: 10px;
+        height: 10px;
+        border-radius: 2px 2px 50% 50%;
+        background: var(--ink);
+        content: "";
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--s-4);
+        margin-top: var(--s-6);
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .legend span {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+
+      .swatch {
+        width: 14px;
+        height: 10px;
+        border-radius: 2px;
+      }
+
+      .swatch.kept {
+        background: color-mix(in srgb, var(--action) 22%, var(--surface));
+        outline: 1px solid color-mix(in srgb, var(--action) 55%, transparent);
+      }
+      .swatch.removed {
+        background: repeating-linear-gradient(
+          -45deg,
+          color-mix(in srgb, var(--ink) 25%, transparent) 0 2px,
+          transparent 2px 4px
+        );
+        outline: 1px solid var(--line);
+      }
+      .swatch.proposed {
+        background: color-mix(in srgb, var(--warning) 35%, transparent);
+        outline: 2px solid var(--warning);
+      }
+
+      /* ---------- Work panel and tabs ---------- */
+
+      .work {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        min-width: 0;
+        background: var(--bg);
+      }
+
+      .tabs {
+        display: flex;
+        gap: var(--s-1);
+        padding: var(--s-3) var(--s-5) 0;
+        border-bottom: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      .tab {
+        display: inline-flex;
+        gap: var(--s-2);
+        align-items: center;
+        padding: var(--s-2) var(--s-3) var(--s-3);
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: none;
+        color: var(--muted);
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .tab[aria-selected="true"] {
+        border-bottom-color: var(--action);
+        color: var(--ink);
+      }
+
+      .tab:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .tab .count {
+        padding: 0 6px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--ink) 8%, transparent);
+        font-size: 12px;
+      }
+
+      .panel {
+        display: none;
+        flex-direction: column;
+        gap: var(--s-4);
+        min-height: 0;
+        padding: var(--s-5);
+        overflow-y: auto;
+      }
+
+      body[data-view="conversation"] .panel[data-panel="conversation"],
+      body[data-view="empty"] .panel[data-panel="empty"],
+      body[data-view="scenario"] .panel[data-panel="scenario"],
+      body[data-view="renders"] .panel[data-panel="renders"] {
+        display: flex;
+      }
+
+      body[data-view="empty"] .when-filled,
+      body:not([data-view="empty"]) .when-empty,
+      body:not([data-view="renders"]) .when-renders,
+      body:not([data-view="conversation"]):not([data-view="empty"]) .composer {
+        display: none;
+      }
+
+      /* Playing a render: the timeline of the recording no longer applies. */
+      body[data-view="renders"] .timeline {
+        display: none;
+      }
+
+      /* ---------- Conversation ---------- */
+
+      .message {
+        max-width: 88%;
+        padding: var(--s-3) var(--s-4);
+        border-radius: var(--r-lg);
+        font-size: 15px;
+      }
+
+      .message.user {
+        align-self: flex-end;
+        border-bottom-right-radius: var(--s-1);
+        background: var(--tint);
+      }
+
+      .message.agent {
+        display: flex;
+        flex-direction: column;
+        gap: var(--s-2);
+        border: 1px solid var(--line);
+        border-bottom-left-radius: var(--s-1);
+        background: var(--surface);
+      }
+
+      .message-label {
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .version-created {
+        display: flex;
+        gap: var(--s-3);
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .empty-state {
+        display: grid;
+        flex: 1;
+        place-content: center;
+        gap: var(--s-2);
+        color: var(--muted);
+        text-align: center;
+      }
+
+      /* Agent trace, after the "tool calls" pattern. */
+      .trace {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        background: var(--surface);
+      }
+
+      .trace-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--s-3) var(--s-4);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .trace-head h3 {
+        font-size: 15px;
+      }
+
+      .trace-row,
+      .trace-columns {
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr) 52px 112px 76px;
+        gap: var(--s-2);
+        align-items: center;
+        padding: var(--s-2) var(--s-4);
+        font-size: 14px;
+      }
+
+      .trace-columns {
+        padding-block: 6px;
+        border-bottom: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .trace-row {
+        border-bottom: 1px solid var(--line);
+        cursor: pointer;
+      }
+
+      .trace-row:hover {
+        background: color-mix(in srgb, var(--ink) 3%, transparent);
+      }
+
+      .trace-row .num,
+      .trace-columns .num {
+        color: var(--muted);
+        text-align: right;
+      }
+
+      .trace-row .state {
+        justify-self: end;
+        padding: 0;
+        background: none;
+      }
+
+      .chevron {
+        color: var(--muted);
+        transition: rotate 150ms var(--ease);
+      }
+
+      .trace-row[aria-expanded="true"] .chevron {
+        rotate: 90deg;
+      }
+
+      .trace-detail {
+        padding: var(--s-2) var(--s-4) var(--s-3) calc(var(--s-4) + 28px);
+        border-bottom: 1px solid var(--line);
+        background: var(--bg);
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .trace-foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--s-1) var(--s-4);
+        padding: var(--s-2) var(--s-4);
+        background: var(--bg);
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .trace-foot strong {
+        color: var(--ink);
+      }
+
+      .composer {
+        padding: var(--s-3) var(--s-5) var(--s-4);
+        border-top: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      .composer-box {
+        display: flex;
+        gap: var(--s-2);
+        align-items: flex-end;
+        padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--r-md);
+        background: var(--bg);
+      }
+
+      .composer textarea {
+        flex: 1;
+        min-height: 44px;
+        padding: 10px 0;
+        border: 0;
+        background: none;
+        color: var(--ink);
+        font: inherit;
+        resize: none;
+        outline: none;
+      }
+
+      .composer .hint {
+        margin-top: var(--s-2);
+        font-size: 12px;
+      }
+
+      /* ---------- Scenario ---------- */
+
+      .scenario-bar {
+        position: sticky;
+        z-index: 4;
+        top: calc(-1 * var(--s-5));
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--s-3);
+        align-items: center;
+        justify-content: space-between;
+        margin: calc(-1 * var(--s-5)) calc(-1 * var(--s-5)) 0;
+        padding: var(--s-3) var(--s-5);
+        border-bottom: 1px solid var(--line);
+        background: var(--bg);
+      }
+
+      .scenario-status {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .scenario-status strong {
+        font-size: 16px;
+      }
+
+      .scenario-actions {
+        display: flex;
+        gap: var(--s-2);
+      }
+
+      .approve-hint {
+        width: 100%;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .step {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr);
+        gap: var(--s-2) var(--s-3);
+        padding: var(--s-4);
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        background: var(--surface);
+        cursor: pointer;
+      }
+
+      .step[aria-current="true"] {
+        border-color: var(--action);
+        box-shadow: inset 3px 0 0 var(--action);
+        cursor: auto;
+      }
+
+      .step-number {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--tint);
+        color: var(--action);
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .step[aria-current="true"] .step-number {
+        background: var(--action);
+        color: var(--on-action);
+      }
+
+      .step-body {
+        display: flex;
+        flex-direction: column;
+        gap: var(--s-2);
+        min-width: 0;
+      }
+
+      .step-head {
+        display: flex;
+        gap: var(--s-2);
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .step-title,
+      .step-text {
+        width: 100%;
+        margin: 0 -6px;
+        padding: 4px 6px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        background: none;
+        color: var(--ink);
+        font: inherit;
+        resize: none;
+      }
+
+      .step-title {
+        font-weight: 650;
+      }
+
+      .step-text {
+        color: var(--muted);
+        font-size: 15px;
+        field-sizing: content;
+      }
+
+      .step[aria-current="true"] :is(.step-title, .step-text) {
+        border-color: var(--line);
+        background: var(--bg);
+        color: var(--ink);
+      }
+
+      .step :is(.step-title, .step-text):focus {
+        border-color: var(--action);
+        outline: none;
+      }
+
+      .interval {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        color: var(--muted);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+
+      .interval time {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .step-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--s-2) var(--s-3);
+        align-items: center;
+        font-size: 13px;
+      }
+
+      .callout {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--s-2) var(--s-3);
+        align-items: center;
+        padding: var(--s-2) var(--s-3);
+        border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
+        border-radius: var(--r-sm);
+        background: color-mix(in srgb, var(--tone) 8%, var(--surface));
+        font-size: 14px;
+      }
+
+      .callout.warning {
+        --tone: var(--warning);
+      }
+
+      .callout.neutral {
+        --tone: var(--ink);
+        border-style: dashed;
+      }
+
+      .callout .callout-title {
+        color: var(--tone);
+        font-weight: 650;
+      }
+
+      .callout .callout-actions {
+        display: flex;
+        gap: var(--s-2);
+        margin-left: auto;
+      }
+
+      .diff {
+        display: grid;
+        gap: 4px;
+        padding: var(--s-2) var(--s-3);
+        border-radius: var(--r-sm);
+        background: var(--bg);
+        font-size: 14px;
+      }
+
+      .diff del {
+        color: var(--danger);
+      }
+
+      .diff ins {
+        color: var(--success);
+        text-decoration: none;
+      }
+
+      details.evidence summary {
+        width: fit-content;
+        color: var(--muted);
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      details.evidence blockquote {
+        margin: var(--s-2) 0 0;
+        padding-left: var(--s-3);
+        border-left: 2px solid var(--line-strong);
+        color: var(--muted);
+        font-size: 14px;
+        font-style: italic;
+      }
+
+      /* ---------- Renders ---------- */
+
+      .render {
+        display: grid;
+        grid-template-columns: 96px minmax(0, 1fr) auto;
+        gap: var(--s-4);
+        align-items: center;
+        padding: var(--s-3);
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        background: var(--surface);
+      }
+
+      .render[aria-current="true"] {
+        border-color: var(--action);
+      }
+
+      .thumb {
+        aspect-ratio: 16 / 9;
+        border-radius: 6px;
+        background:
+          linear-gradient(#f4f6f7 0 0) 14% 30% / 72% 56% no-repeat,
+          #1c252b;
+      }
+
+      .render-text {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .render-title {
+        display: flex;
+        gap: var(--s-2);
+        align-items: center;
+        font-weight: 650;
+      }
+
+      .render-meta {
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .render-progress {
+        height: 6px;
+        overflow: hidden;
+        border-radius: 3px;
+        background: color-mix(in srgb, var(--action) 20%, transparent);
+      }
+
+      .render-progress div {
+        width: 64%;
+        height: 100%;
+        background: var(--action);
+      }
+
+      .section-title {
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      /* ---------- Mockup controls (not part of the interface) ---------- */
+
+      .mock-controls {
+        position: fixed;
+        z-index: 10;
+        bottom: 16px;
+        left: 50%;
+        display: flex;
+        gap: var(--s-3);
+        align-items: center;
+        padding: 6px 6px 6px 14px;
+        border-radius: 999px;
+        background: #111;
+        color: #eee;
+        font-size: 13px;
+        translate: -50% 0;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+      }
+
+      .mock-controls b {
+        color: #999;
+        font-weight: 600;
+      }
+
+      .mock-group {
+        display: flex;
+        gap: 2px;
+      }
+
+      .mock-controls button {
+        padding: 5px 10px;
+        border: 0;
+        border-radius: 999px;
+        background: none;
+        color: #ccc;
+        cursor: pointer;
+      }
+
+      .mock-controls button[aria-pressed="true"] {
+        background: #fff;
+        color: #111;
+      }
+
+      @keyframes pulse {
+        50% {
+          opacity: 0.35;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .chevron {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+
+  <body data-view="scenario">
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-sidebar" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5v14l11-7z" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" /></symbol>
+    </svg>
+
+    <div class="app">
+      <!-- ================= Sidebar: the projects ================= -->
+      <nav class="sidebar" aria-label="Projets">
+        <div class="sidebar-top">
+          <div class="brand">
+            <picture>
+              <source
+                srcset="../../frontend/src/assets/centralesupelec-logo-inverted.png"
+                media="(prefers-color-scheme: dark)"
+              />
+              <img
+                src="../../frontend/src/assets/centralesupelec-logo.png"
+                alt="CentraleSupélec, Université Paris-Saclay"
+              />
+            </picture>
+            <strong>tutogen</strong>
+          </div>
+          <button class="icon-button" type="button" id="toggle-sidebar" aria-label="Réduire la barre latérale">
+            <svg class="icon"><use href="#i-sidebar" /></svg>
+          </button>
+        </div>
+
+        <button class="button new-project" type="button">
+          <svg class="icon"><use href="#i-plus" /></svg><span>Nouveau tutoriel</span>
+        </button>
+
+        <details class="project-group" open>
+          <summary class="nav-label" title="Ces projets attendent une action de votre part">
+            <svg class="icon chevron"><use href="#i-chevron" /></svg>
+            <span>À traiter</span><span class="group-count">3</span>
+          </summary>
+          <ul class="projects">
+          <li class="project" aria-current="page" title="Créer un quiz sur Moodle · À relire">
+            <span class="project-initial">C</span>
+            <span class="project-text">
+              <span class="project-name">Créer un quiz sur Moodle</span>
+              <span class="badge action when-filled">À relire</span>
+              <span class="badge action when-empty">Vide</span>
+            </span>
+          </li>
+          <li class="project" title="Exporter les notes · Échec de l’analyse">
+            <span class="project-initial">E</span>
+            <span class="project-text">
+              <span class="project-name">Exporter les notes</span>
+              <span class="badge danger">Échec de l’analyse</span>
+            </span>
+          </li>
+          <li class="project" title="Inscrire des étudiants · Contexte attendu">
+            <span class="project-initial">I</span>
+            <span class="project-text">
+              <span class="project-name">Inscrire des étudiants</span>
+              <span class="badge action">Contexte attendu</span>
+            </span>
+          </li>
+          </ul>
+        </details>
+
+        <details class="project-group" open>
+          <summary class="nav-label" title="L’agent ou le rendu travaille, rien à faire pour l’instant">
+            <svg class="icon chevron"><use href="#i-chevron" /></svg>
+            <span>En cours</span><span class="group-count">2</span>
+          </summary>
+          <ul class="projects">
+          <li class="project" title="Configurer une équipe Teams · Analyse en cours">
+            <span class="project-initial">C</span>
+            <span class="project-text">
+              <span class="project-name">Configurer une équipe Teams</span>
+              <span class="badge running">Analyse en cours</span>
+            </span>
+          </li>
+          <li class="project" title="Partager un fichier OneDrive · Rendu final · 42 %">
+            <span class="project-initial">P</span>
+            <span class="project-text">
+              <span class="project-name">Partager un fichier OneDrive</span>
+              <span class="badge running">Rendu final · 42 %</span>
+            </span>
+          </li>
+          </ul>
+        </details>
+
+        <details class="project-group" open>
+          <summary class="nav-label" title="Une vidéo finale est disponible">
+            <svg class="icon chevron"><use href="#i-chevron" /></svg>
+            <span>Terminés</span><span class="group-count">2</span>
+          </summary>
+          <ul class="projects">
+          <li class="project" title="Déposer un devoir · Terminé">
+            <span class="project-initial">D</span>
+            <span class="project-text">
+              <span class="project-name">Déposer un devoir</span>
+              <span class="badge success">Terminé</span>
+            </span>
+          </li>
+          <li class="project" title="Ouvrir un forum · Terminé">
+            <span class="project-initial">O</span>
+            <span class="project-text">
+              <span class="project-name">Ouvrir un forum</span>
+              <span class="badge success">Terminé</span>
+            </span>
+          </li>
+          </ul>
+        </details>
+
+        <div class="sidebar-bottom">Thème : automatique</div>
+      </nav>
+
+      <!-- ================= Source column: the recording ================= -->
+      <section class="source" aria-label="Enregistrement">
+        <header class="project-header">
+          <div>
+            <span class="column-label">Source</span>
+            <h1>Créer un quiz sur Moodle</h1>
+          </div>
+        </header>
+
+        <!-- Empty project: the only place where the recording can be added. -->
+        <div class="dropzone when-empty" role="button" tabindex="0">
+          <span class="dropzone-plus"><svg class="icon"><use href="#i-plus" /></svg></span>
+          <strong>Ajouter l’enregistrement</strong>
+          <p>Glissez une vidéo ici ou cliquez pour la choisir.</p>
+          <p class="hint">MP4 avec du son · 5 minutes et 1 Go maximum</p>
+          <p class="hint">Un projet contient un seul enregistrement, qui ne peut pas être remplacé.</p>
+        </div>
+
+        <div class="playing-banner when-renders">
+          <span>Lecture : <strong>Vidéo finale v1</strong></span>
+          <button class="link-button" type="button">Revenir à l’enregistrement</button>
+        </div>
+
+        <div class="player when-filled">
+          <div class="frame" aria-hidden="true">
+            <div></div>
+            <div class="frame-window">
+              <div class="frame-bar"></div>
+              <div class="frame-nav"><i></i><i></i><i></i><i></i></div>
+              <div class="frame-main"><i></i><i></i><i></i><i class="frame-button"></i></div>
+            </div>
+            <span class="frame-cursor"></span>
+          </div>
+          <div class="player-controls">
+            <button class="icon-button" type="button" aria-label="Lire">
+              <svg class="icon"><use href="#i-play" /></svg>
+            </button>
+            <span><time>01:37</time> / <time>03:12</time></span>
+            <span class="file-meta">quiz-moodle.mp4 · 3 min 12 s</span>
+          </div>
+        </div>
+
+        <!-- The editing timeline: one segment per step, on the whole recording. -->
+        <div class="timeline when-filled">
+          <div class="timeline-head">
+            <strong>Montage</strong>
+            <span class="hint">Durée gardée <time>2 min 38 s</time> sur <time>3 min 12 s</time></span>
+          </div>
+          <div class="ruler" aria-hidden="true">
+            <time style="--at: 0">0:00</time>
+            <time style="--at: 30">0:30</time>
+            <time style="--at: 60">1:00</time>
+            <time style="--at: 90">1:30</time>
+            <time style="--at: 120">2:00</time>
+            <time style="--at: 150">2:30</time>
+            <time style="--at: 180">3:00</time>
+          </div>
+          <div class="track" role="listbox" aria-label="Étapes sur l’enregistrement">
+            <div class="segment" role="option" aria-selected="false" style="--start: 4; --end: 31">1</div>
+            <div class="segment" role="option" aria-selected="false" style="--start: 38; --end: 82">2</div>
+            <div class="segment" role="option" aria-selected="true" style="--start: 85; --end: 122">
+              3
+              <span class="handle start" role="slider" tabindex="0" aria-label="Début de l’étape 3"
+                aria-valuemin="82" aria-valuemax="121" aria-valuenow="85" aria-valuetext="01:25,0">
+                <span class="handle-time tabular">01:25,0</span>
+              </span>
+              <span class="handle end" role="slider" tabindex="0" aria-label="Fin de l’étape 3"
+                aria-valuemin="86" aria-valuemax="130" aria-valuenow="122" aria-valuetext="02:02,0">
+                <span class="handle-time tabular">02:02,0</span>
+              </span>
+            </div>
+            <div class="segment" role="option" aria-selected="false" style="--start: 130; --end: 161">4</div>
+            <div class="segment" role="option" aria-selected="false" style="--start: 165; --end: 188">5</div>
+            <div class="cut proposed" style="--start: 91; --end: 96" title="Coupe proposée 01:31 → 01:36"></div>
+            <div class="cut accepted" style="--start: 172; --end: 175" title="Coupe acceptée 02:52 → 02:55"></div>
+            <div class="playhead" style="--at: 97"></div>
+          </div>
+          <div class="legend">
+            <span><i class="swatch kept"></i>Gardé</span>
+            <span><i class="swatch removed"></i>Coupé</span>
+            <span><i class="swatch proposed"></i>Coupe proposée, parole encore gardée</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= Work panel: conversation, scenario, renders ================= -->
+      <section class="work" aria-label="Travail sur le tutoriel">
+        <div class="tabs" role="tablist">
+          <button class="tab" role="tab" data-tab="conversation" type="button">Conversation</button>
+          <button class="tab" role="tab" data-tab="scenario" type="button">
+            Scénario v2 <span class="count">5</span>
+          </button>
+          <button class="tab" role="tab" data-tab="renders" type="button">
+            Rendus <span class="count">3</span>
+          </button>
+        </div>
+
+        <!-- ----- Empty project ----- -->
+        <div class="panel" data-panel="empty">
+          <div class="empty-state">
+            <strong>Commencez par ajouter l’enregistrement</strong>
+            <p>Vous pourrez ensuite décrire le tutoriel attendu à l’agent.</p>
+          </div>
+        </div>
+
+        <!-- ----- Conversation ----- -->
+        <div class="panel" data-panel="conversation">
+          <p class="message user">
+            Tutoriel pour des enseignants qui découvrent Moodle : créer un quiz à choix
+            multiples et l’ajouter à un cours. Ton simple, sans jargon.
+          </p>
+
+          <div class="trace">
+            <div class="trace-head">
+              <h3>Analyse de l’enregistrement</h3>
+              <span class="badge success">Terminée</span>
+            </div>
+            <div class="trace-columns" aria-hidden="true">
+              <span></span><span>Action</span><span class="num">Durée</span>
+              <span class="num" title="Tokens en entrée → en sortie">Tokens</span><span class="num">État</span>
+            </div>
+            <div class="trace-row" aria-expanded="false">
+              <svg class="icon chevron"><use href="#i-chevron" /></svg>
+              <span>Extraction de l’audio</span><span class="num tabular">1,2 s</span>
+              <span class="num">—</span><span class="badge success state">Terminé</span>
+            </div>
+            <div class="trace-row" aria-expanded="false">
+              <svg class="icon chevron"><use href="#i-chevron" /></svg>
+              <span>Transcription de la voix</span><span class="num tabular">14,8 s</span>
+              <span class="num">—</span><span class="badge success state">Terminé</span>
+            </div>
+            <div class="trace-row" aria-expanded="false">
+              <svg class="icon chevron"><use href="#i-chevron" /></svg>
+              <span>Détection des changements d’écran</span><span class="num tabular">3,4 s</span>
+              <span class="num">—</span><span class="badge success state">Terminé</span>
+            </div>
+            <div class="trace-row" aria-expanded="true">
+              <svg class="icon chevron"><use href="#i-chevron" /></svg>
+              <span>Découpage en étapes</span><span class="num tabular">9,6 s</span>
+              <span class="num tabular">12 480 → 1 920</span>
+              <span class="badge success state">Terminé</span>
+            </div>
+            <div class="trace-detail">
+              5 étapes proposées · 3 passages sans explication laissés hors du montage
+              (<time>0:00</time>–<time>0:04</time>, <time>1:22</time>–<time>1:25</time>,
+              <time>3:08</time>–<time>3:12</time>).
+            </div>
+            <div class="trace-row" aria-expanded="false">
+              <svg class="icon chevron"><use href="#i-chevron" /></svg>
+              <span>Rédaction du scénario</span><span class="num tabular">17,1 s</span>
+              <span class="num tabular">18 230 → 3 410</span>
+              <span class="badge success state">Terminé</span>
+            </div>
+            <div class="trace-row" aria-expanded="false">
+              <svg class="icon chevron"><use href="#i-chevron" /></svg>
+              <span>Vérification des intervalles</span><span class="num tabular">0,2 s</span>
+              <span class="num">—</span><span class="badge success state">Terminé</span>
+            </div>
+            <div class="trace-foot tabular">
+              <span>Total <strong>46,3 s</strong></span>
+              <span><strong>2</strong> appels au modèle</span>
+              <span><strong>30 710</strong> tokens en entrée</span>
+              <span><strong>5 330</strong> en sortie</span>
+            </div>
+          </div>
+
+          <div class="message agent">
+            <span class="message-label">Agent</span>
+            <div class="version-created">
+              <span>Scénario <strong>v1</strong> créé · 5 étapes</span>
+              <button class="button small secondary" type="button" data-goto="scenario">Relire</button>
+            </div>
+          </div>
+
+          <p class="message user">L’étape 3 est trop longue : coupe l’hésitation au début.</p>
+
+          <div class="trace">
+            <div class="trace-head">
+              <h3>Modification du scénario</h3>
+              <span class="badge success">Terminée</span>
+            </div>
+            <div class="trace-row" aria-expanded="false">
+              <svg class="icon chevron"><use href="#i-chevron" /></svg>
+              <span>Relecture de l’étape 3</span><span class="num tabular">4,0 s</span>
+              <span class="num tabular">6 120 → 410</span>
+              <span class="badge success state">Terminé</span>
+            </div>
+            <div class="trace-row" aria-expanded="false">
+              <svg class="icon chevron"><use href="#i-chevron" /></svg>
+              <span>Proposition d’une coupe</span><span class="num tabular">2,7 s</span>
+              <span class="num tabular">2 040 → 180</span>
+              <span class="badge success state">Terminé</span>
+            </div>
+            <div class="trace-foot tabular">
+              <span>Total <strong>6,7 s</strong></span>
+              <span><strong>2</strong> appels au modèle</span>
+              <span><strong>8 160</strong> tokens en entrée</span>
+              <span><strong>590</strong> en sortie</span>
+            </div>
+          </div>
+
+          <div class="message agent">
+            <span class="message-label">Agent</span>
+            <div class="version-created">
+              <span>Scénario <strong>v2</strong> créé · 1 coupe proposée dans l’étape 3</span>
+              <button class="button small secondary" type="button" data-goto="scenario">Voir</button>
+            </div>
+          </div>
+
+          <p class="hint tabular">Projet : 4 appels au modèle · 38 870 tokens en entrée · 5 920 en sortie</p>
+        </div>
+
+        <!-- ----- Scenario ----- -->
+        <div class="panel" data-panel="scenario">
+          <div class="scenario-bar">
+            <div class="scenario-status">
+              <strong>Scénario v2</strong>
+              <span class="badge warning">Modifications non enregistrées</span>
+            </div>
+            <div class="scenario-actions">
+              <button class="button secondary" type="button">Enregistrer la version</button>
+              <button class="button" type="button" disabled>Approuver</button>
+            </div>
+            <p class="approve-hint">
+              Pour approuver : enregistrez la version, puis attendez que son aperçu soit prêt.
+            </p>
+          </div>
+
+          <article class="step">
+            <span class="step-number">1</span>
+            <div class="step-body">
+              <div class="step-head">
+                <input class="step-title" value="Ouvrir la banque de questions" aria-label="Titre de l’étape 1" />
+              </div>
+              <textarea class="step-text" rows="2" aria-label="Texte de l’étape 1">Dans votre cours, ouvrez le menu Plus, puis Banque de questions.</textarea>
+              <div class="step-meta">
+                <span class="interval"><time>00:04,0</time> → <time>00:31,0</time></span>
+                <details class="evidence"><summary>Preuve</summary>
+                  <blockquote>« Alors on va dans le cours, menu Plus, et là on a la banque de questions… »</blockquote>
+                </details>
+              </div>
+            </div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">2</span>
+            <div class="step-body">
+              <div class="step-head">
+                <input class="step-title" value="Créer une question à choix multiples" aria-label="Titre de l’étape 2" />
+                <span class="badge action">Modifiée</span>
+              </div>
+              <textarea class="step-text" rows="2" aria-label="Texte de l’étape 2">Cliquez sur Créer une question, choisissez Choix multiples, puis Ajouter.</textarea>
+              <div class="diff">
+                <del>Cliquez sur Nouvelle question et sélectionnez QCM.</del>
+                <ins>Cliquez sur Créer une question, choisissez Choix multiples, puis Ajouter.</ins>
+              </div>
+              <div class="step-meta">
+                <span class="interval"><time>00:38,0</time> → <time>01:22,0</time></span>
+                <details class="evidence"><summary>Preuve</summary>
+                  <blockquote>« On crée une question… choix multiples… et on clique sur Ajouter. »</blockquote>
+                </details>
+              </div>
+            </div>
+          </article>
+
+          <article class="step" aria-current="true">
+            <span class="step-number">3</span>
+            <div class="step-body">
+              <div class="step-head">
+                <input class="step-title" value="Saisir les réponses et le barème" aria-label="Titre de l’étape 3" />
+              </div>
+              <textarea class="step-text" rows="3" aria-label="Texte de l’étape 3">Écrivez l’énoncé, puis les réponses. Donnez 100 % à la bonne réponse et 0 % aux autres.</textarea>
+              <div class="callout neutral">
+                <span class="callout-title">Coupe proposée</span>
+                <span class="interval"><time>01:31,0</time> → <time>01:36,0</time></span>
+                <span class="hint">« euh, attendez, où est-ce que… »</span>
+                <span class="callout-actions">
+                  <button class="button small secondary" type="button">Couper</button>
+                  <button class="button small secondary" type="button">Garder la parole</button>
+                </span>
+              </div>
+              <div class="step-meta">
+                <span class="interval"><time>01:25,0</time> → <time>02:02,0</time></span>
+                <details class="evidence"><summary>Preuve</summary>
+                  <blockquote>« Là je mets l’énoncé… et pour la bonne réponse, cent pour cent. »</blockquote>
+                </details>
+              </div>
+            </div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">4</span>
+            <div class="step-body">
+              <div class="step-head">
+                <input class="step-title" value="Ajouter la question au quiz" aria-label="Titre de l’étape 4" />
+              </div>
+              <textarea class="step-text" rows="2" aria-label="Texte de l’étape 4">Ouvrez le quiz, cliquez sur Ajouter, puis Depuis la banque de questions.</textarea>
+              <div class="callout warning">
+                <span class="callout-title">⚠ L’image et la voix se contredisent</span>
+                <span>La voix dit « Enregistrer », l’écran montre un clic sur « Annuler » à <time>02:31</time>.</span>
+              </div>
+              <div class="step-meta">
+                <span class="interval"><time>02:10,0</time> → <time>02:41,0</time></span>
+                <details class="evidence"><summary>Preuve</summary>
+                  <blockquote>« Et on enregistre, voilà. »</blockquote>
+                </details>
+              </div>
+            </div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">5</span>
+            <div class="step-body">
+              <div class="step-head">
+                <input class="step-title" value="Prévisualiser le quiz" aria-label="Titre de l’étape 5" />
+              </div>
+              <textarea class="step-text" rows="2" aria-label="Texte de l’étape 5">Cliquez sur Prévisualiser pour voir le quiz comme un étudiant.</textarea>
+              <div class="callout neutral">
+                <span class="callout-title">Coupe acceptée · parole coupée</span>
+                <span class="interval"><time>02:52,0</time> → <time>02:55,0</time></span>
+                <span class="callout-actions">
+                  <button class="link-button" type="button">Annuler</button>
+                </span>
+              </div>
+              <div class="step-meta">
+                <span class="interval"><time>02:45,0</time> → <time>03:08,0</time></span>
+                <details class="evidence"><summary>Preuve</summary>
+                  <blockquote>« Et en prévisualisant, on voit ce que verra l’étudiant. »</blockquote>
+                </details>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- ----- Renders ----- -->
+        <div class="panel" data-panel="renders">
+          <span class="section-title">Aperçus</span>
+          <article class="render">
+            <div class="thumb"></div>
+            <div class="render-text">
+              <span class="render-title">Aperçu v2 <span class="badge running action">En cours</span></span>
+              <div class="render-progress"><div></div></div>
+              <span class="render-meta tabular">64 % · depuis Scénario v2</span>
+            </div>
+            <span></span>
+          </article>
+          <article class="render">
+            <div class="thumb"></div>
+            <div class="render-text">
+              <span class="render-title">Aperçu v1 <span class="badge success">Prêt</span></span>
+              <span class="render-meta tabular">2 min 41 s · depuis Scénario v1</span>
+            </div>
+            <button class="button small secondary" type="button">
+              <svg class="icon"><use href="#i-play" /></svg>Lire
+            </button>
+          </article>
+
+          <span class="section-title">Vidéos finales</span>
+          <article class="render" aria-current="true">
+            <div class="thumb"></div>
+            <div class="render-text">
+              <span class="render-title">Vidéo finale v1 <span class="badge success">Terminée</span></span>
+              <span class="render-meta tabular">2 min 41 s · Scénario v1 approuvé le 4 déc. à 16:20</span>
+            </div>
+            <button class="button small" type="button">
+              <svg class="icon"><use href="#i-download" /></svg>Télécharger
+            </button>
+          </article>
+        </div>
+
+        <!-- The composer: context prompt first, then comments that create versions. -->
+        <form class="composer" onsubmit="return false">
+          <div class="composer-box">
+            <textarea rows="1" placeholder="Demandez une modification du scénario…" aria-label="Message à l’agent"></textarea>
+            <button class="button" type="submit" aria-label="Envoyer">
+              <svg class="icon"><use href="#i-send" /></svg>
+            </button>
+          </div>
+          <p class="hint">Chaque demande crée une nouvelle version du scénario, à relire.</p>
+        </form>
+      </section>
+    </div>
+
+    <!-- Mockup controls: not part of the interface. -->
+    <div class="mock-controls" role="toolbar" aria-label="Contrôles de la maquette">
+      <b>Vue</b>
+      <div class="mock-group" data-group="view">
+        <button type="button" data-value="empty">Vide</button>
+        <button type="button" data-value="conversation">Conversation</button>
+        <button type="button" data-value="scenario">Scénario</button>
+        <button type="button" data-value="renders">Rendus</button>
+      </div>
+      <b>Thème</b>
+      <div class="mock-group" data-group="theme">
+        <button type="button" data-value="auto">Auto</button>
+        <button type="button" data-value="light">Clair</button>
+        <button type="button" data-value="dark">Sombre</button>
+      </div>
+    </div>
+
+    <script>
+      const body = document.body;
+      const root = document.documentElement;
+
+      function setView(view) {
+        body.dataset.view = view;
+        const empty = view === "empty";
+        for (const tab of document.querySelectorAll(".tab")) {
+          const tabView = tab.dataset.tab;
+          tab.disabled = empty && tabView !== "conversation";
+          tab.setAttribute(
+            "aria-selected",
+            String(tabView === view || (empty && tabView === "conversation")),
+          );
+        }
+        press("view", view);
+        const composer = document.querySelector(".composer textarea");
+        composer.disabled = empty;
+        document.querySelector(".composer button").disabled = empty;
+        composer.placeholder = empty
+          ? "Ajoutez d’abord l’enregistrement."
+          : "Demandez une modification du scénario…";
+      }
+
+      function setTheme(theme) {
+        // tokens.css uses light-dark(): forcing color-scheme switches every token.
+        root.style.colorScheme = theme === "auto" ? "" : theme;
+        // The <picture> media query follows the system, not color-scheme.
+        document.querySelector(".brand source").media =
+          theme === "auto" ? "(prefers-color-scheme: dark)" : theme === "dark" ? "all" : "not all";
+        press("theme", theme);
+      }
+
+      function press(group, value) {
+        for (const button of document.querySelectorAll(`[data-group="${group}"] button`)) {
+          button.setAttribute("aria-pressed", String(button.dataset.value === value));
+        }
+      }
+
+      document.querySelector('[data-group="view"]').addEventListener("click", (event) => {
+        if (event.target.dataset.value) setView(event.target.dataset.value);
+      });
+      document.querySelector('[data-group="theme"]').addEventListener("click", (event) => {
+        if (event.target.dataset.value) setTheme(event.target.dataset.value);
+      });
+      for (const tab of document.querySelectorAll(".tab")) {
+        tab.addEventListener("click", () => setView(tab.dataset.tab));
+      }
+      for (const button of document.querySelectorAll("[data-goto]")) {
+        button.addEventListener("click", () => setView(button.dataset.goto));
+      }
+      document.getElementById("toggle-sidebar").addEventListener("click", () => {
+        body.dataset.sidebar = body.dataset.sidebar === "collapsed" ? "" : "collapsed";
+      });
+
+      setView("scenario");
+      setTheme("auto");
+    </script>
+  </body>
+</html>

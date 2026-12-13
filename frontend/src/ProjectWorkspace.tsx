@@ -5,6 +5,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { listRuns, type Run, startRun } from "./api/projects";
+import { Activity } from "./components/Activity";
 import { isActive } from "./runProgress";
 import { ProgressScreen } from "./screens/ProgressScreen";
 import { ResultScreen } from "./screens/ResultScreen";
@@ -228,6 +229,7 @@ export function ProjectWorkspace({
           onReview={() => show("review")}
         />
       )}
+      {latest && <Activity runs={runs} />}
     </section>
   );
 }

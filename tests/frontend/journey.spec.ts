@@ -70,6 +70,78 @@ test("never starts an analysis by itself when a project is reopened", async ({
   expect(api.posted).toEqual([{ kind: "plan" }]);
 });
 
+test("shows the stage, its time and its tool calls", async ({ page }, testInfo) => {
+  await mockProject(page, testInfo.outputPath("source.mp4"), [voiceRun(), planRun()]);
+  await openProject(page);
+
+  await expect(currentStep(page)).toContainText("Voix off");
+  await expect(currentStep(page)).toContainText("Phrase 1/2 vérifiée");
+  await expect(currentStep(page).locator("time")).toHaveText(/^1 min 3\d s$/);
+
+  // Hidden until asked for, then shown as run > stage > tool calls.
+  const tree = page.getByRole("tree", { name: "Activité de l’agent" });
+  await expect(tree).toBeHidden();
+  await page.getByRole("button", { name: "Activité de l’agent" }).click();
+  const node = (name: RegExp, level: number) =>
+    tree.locator(`[role="treeitem"][aria-level="${level}"]`).filter({ hasText: name });
+  await expect(node(/Montage · En cours/, 1)).toHaveAttribute("aria-expanded", "true");
+  await expect(node(/Génération de la voix/, 2)).toBeVisible();
+  await expect(node(/^bash/, 3)).toBeVisible();
+
+  // Calls made together are one closed group; a lone call has no group.
+  const group = node(/listen 2 appels/, 3);
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(node(/Phrase réécoutée/, 4)).toHaveCount(0);
+  await group.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(node(/Phrase réécoutée/, 4)).toHaveCount(2);
+
+  // Older runs are closed.
+  await expect(node(/Analyse · Terminé/, 1)).toHaveAttribute("aria-expanded", "false");
+  await expect(tree.getByText("view_frames")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Voir le scénario" }).click();
+  await expect(page.getByRole("button", { name: "Approuver et monter" })).toBeDisabled();
+  await page.getByRole("button", { name: "Voir la progression" }).click();
+  await expect(currentStep(page)).toContainText("Voix off");
+});
+
+test("shows relaunched runs as attempts of the same step", async ({
+  page,
+}, testInfo) => {
+  const failed = (id: string, kind: string, error: string) =>
+    makeRun({ id, kind, status: "failed", stage: "failed", error });
+  await mockProject(page, testInfo.outputPath("source.mp4"), [
+    voiceRun(),
+    failed("edit-1", "edit", "voice_timed_out"),
+    planRun(),
+    failed("plan-2", "plan", "model_connection_failed"),
+    failed("plan-1", "plan", "planning_failed"),
+  ]);
+  await openProject(page);
+  await page.getByRole("button", { name: "Activité de l’agent" }).click();
+
+  const tree = page.getByRole("tree", { name: "Activité de l’agent" });
+  const top = tree.locator('[role="treeitem"][aria-level="1"]');
+  await expect(top).toHaveCount(2);
+  await expect(top.nth(0)).toContainText("Analyse · Terminé 3 tentatives");
+  await expect(top.nth(0)).toHaveAttribute("aria-expanded", "false");
+  await expect(top.nth(1)).toContainText("Montage · En cours 2 tentatives");
+  await expect(top.nth(1)).toHaveAttribute("aria-expanded", "true");
+
+  // The latest attempt is open, the one that failed says why.
+  const attempt = (number: number) =>
+    tree.getByRole("treeitem", { name: new RegExp(`Tentative ${number}`) }).last();
+  await expect(attempt(1)).toContainText("L’étape a dépassé sa durée maximale.");
+  await expect(attempt(2)).toHaveAttribute("aria-expanded", "true");
+  await expect(tree.getByText("Génération de la voix")).toBeVisible();
+
+  await top.nth(0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tree.getByText(/^Tentative \d/)).toHaveCount(5);
+  await expect(tree.getByText("Tentative 3 · Terminé")).toBeVisible();
+});
+
 test("waits for the approval of the scenario, then edits", async ({ page }, testInfo) => {
   const api = await mockProject(page, testInfo.outputPath("source.mp4"), [planRun()]);
   await openProject(page);

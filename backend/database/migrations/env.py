@@ -7,9 +7,9 @@ from sqlalchemy import create_engine, pool
 
 from backend.database.engine import database_url
 from backend.database.models import Base
-from backend.env_file import load_env_file
+from backend.settings import load_development_env
 
-load_env_file()
+load_development_env()
 
 # Set only on the command line. Otherwise, the caller keeps its own logging.
 if context.config.cmd_opts is not None and context.config.config_file_name:

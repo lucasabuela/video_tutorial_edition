@@ -10,11 +10,11 @@ import hashlib
 import logging
 import os
 import shutil
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, BinaryIO, get_type_hints
+from typing import BinaryIO
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -29,44 +29,11 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from backend.database.engine import Sessions
 from backend.database.models import ProjectRow, RecordingRow
 from backend.services.media_service import check_video
+from backend.settings import RecordingConfig as RecordingConfig
 
 logger = logging.getLogger(__name__)
 
-ENV_PREFIX = "TUTOGEN_"
 WRITE_BUFFER_BYTES = 1024 * 1024
-
-
-@dataclass(frozen=True)
-class RecordingConfig:
-    """Each field can be set with `TUTOGEN_<FIELD>`, e.g. `TUTOGEN_UPLOAD_DIR`."""
-
-    upload_dir: Path = Path(__file__).resolve().parents[2] / "data" / "uploads"
-    max_upload_bytes: int = 1_000_000_000
-    max_duration_seconds: float = 300
-    max_concurrent_uploads: int = 2
-    max_stored_bytes: int = 10_000_000_000
-    min_free_bytes: int = 2_000_000_000
-    # Longest wait for the next bytes, then longest wait for the whole body.
-    idle_timeout_seconds: float = 30
-    upload_timeout_seconds: float = 30 * 60
-    probe_timeout_seconds: float = 10
-    # For each database operation. Closing a connection that no longer responds
-    # can take longer.
-    database_timeout_seconds: float = 10
-
-    @classmethod
-    def from_env(cls, env: Mapping[str, str] = os.environ) -> "RecordingConfig":
-        # `field.type` can be a string; the resolved hints are always classes.
-        types = get_type_hints(cls)
-        values: dict[str, Any] = {}
-        for field in fields(cls):
-            name = ENV_PREFIX + field.name.upper()
-            if name in env:
-                try:
-                    values[field.name] = types[field.name](env[name])
-                except ValueError as error:
-                    raise ValueError(f"invalid value for {name}") from error
-        return cls(**values)
 
 
 @dataclass(frozen=True)

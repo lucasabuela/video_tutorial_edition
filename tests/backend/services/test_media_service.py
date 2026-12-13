@@ -63,6 +63,16 @@ def test_video_and_audio_tracks_are_required(make_video: MakeVideo) -> None:
     assert rejection_code(audio_only) == "missing_video_track"
 
 
+def test_known_muted_recording_still_requires_video(make_video: MakeVideo) -> None:
+    silent = make_video("known-muted.mp4", *VIDEO)
+    duration = asyncio.run(
+        check_video(
+            silent, max_duration_seconds=300, timeout_seconds=10, require_audio=False
+        )
+    )
+    assert duration == pytest.approx(1, abs=0.1)
+
+
 def test_cover_image_is_not_a_video_track(make_video: MakeVideo) -> None:
     path = make_video(
         "cover.mp4",

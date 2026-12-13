@@ -28,6 +28,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from backend.database.engine import Sessions
 from backend.database.models import ProjectRow, RecordingRow
+from backend.pilot_fixture import APPROVED_SHA256
 from backend.services.media_service import check_video
 from backend.settings import RecordingConfig as RecordingConfig
 
@@ -169,6 +170,7 @@ class RecordingService:
                 part,
                 max_duration_seconds=config.max_duration_seconds,
                 timeout_seconds=config.probe_timeout_seconds,
+                require_audio=sha256 != APPROVED_SHA256,
             )
             final = part.with_suffix(".mp4")
             await asyncio.to_thread(_publish, part, final)

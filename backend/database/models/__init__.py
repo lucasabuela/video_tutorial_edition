@@ -5,7 +5,8 @@ tables registered on `Base.metadata`.
 """
 
 from backend.database.models.base import Base
+from backend.database.models.job import JobRow
 from backend.database.models.project import ProjectRow
 from backend.database.models.recording import RecordingRow
 
-__all__ = ["Base", "ProjectRow", "RecordingRow"]
+__all__ = ["Base", "JobRow", "ProjectRow", "RecordingRow"]

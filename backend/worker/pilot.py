@@ -184,6 +184,20 @@ def parse_tool(event: dict[str, Any], stage: str) -> ToolCall | None:
     return ToolCall(f"{stage}:{call_id}", tool, state, elapsed)
 
 
+def rejected_step(line: str, steps: int) -> str | None:
+    """Return the code of a step that the voice could not say."""
+    if not line.startswith('TUTOGEN_EVENT {"stage": "voice", '):
+        return None
+    try:
+        message = json.loads(line.removeprefix("TUTOGEN_EVENT ")).get("message")
+    except ValueError:
+        return None
+    match = re.fullmatch(r"Rejected step ([1-9][0-9]?)", str(message))
+    return (
+        f"voice_step_{match[1]}_rejected" if match and int(match[1]) <= steps else None
+    )
+
+
 def model_error(line: str) -> str | None:
     if not line.startswith('TUTOGEN_EVENT {"stage": "provider", '):
         return None
@@ -235,13 +249,13 @@ async def script(
     assert process.stdout is not None
     event_count = 0
     active_stage = stage
-    provider_error = None
+    known_error = None
     try:
         async with asyncio.timeout(time_limit):
             async for line in process.stdout:
                 text = line.decode(errors="replace").strip()
-                if error := model_error(text):
-                    provider_error = error
+                if error := model_error(text) or rejected_step(text, steps):
+                    known_error = error
                 event = progress(text, steps)
                 if event:
                     event_stage, message, tool = event
@@ -258,7 +272,7 @@ async def script(
                             event_count += 1
             if await process.wait():
                 raise PilotError(
-                    provider_error or failure_code or f"{active_stage}_failed"
+                    known_error or failure_code or f"{active_stage}_failed"
                 )
     except TimeoutError:
         raise PilotError(f"{active_stage}_timed_out") from None

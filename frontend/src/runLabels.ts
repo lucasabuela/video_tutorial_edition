@@ -39,7 +39,14 @@ export function eventLabel(message: string): string {
   return tools[message.replace(/^tool:/, "")] ?? "Mise à jour";
 }
 
+/** The step that the voice could not say, or null for any other error. */
+export function rejectedStep(code: string | null): string | null {
+  return code?.match(/^voice_step_(\d+)_rejected$/)?.[1] ?? null;
+}
+
 export function failureLabel(code: string | null): string {
+  const step = rejectedStep(code);
+  if (step) return `La voix prononce mal la phrase ${step}. Reformulez sa voix off.`;
   const labels: Record<string, string> = {
     unsupported_pilot_recording:
       "Dans « Choisir une vidéo », sélectionnez le fichier flouté data/runs/7zip/source.mp4.",

@@ -10,6 +10,7 @@ import { useRef, useState } from "react";
 
 import { SourceTimeline } from "../SourceTimeline";
 import { moveStepBoundary, stepBoundaryLimits } from "../scenarioTiming";
+import { isTooShort, MIN_SPOKEN_WORDS } from "../spokenWords";
 import styles from "./Screens.module.css";
 
 interface ReviewScreenProps {
@@ -38,6 +39,7 @@ export function ReviewScreen({
   const steps = scenario ? scenarioSteps(scenario) : [];
   const index = Math.min(selectedStep, Math.max(0, steps.length - 1));
   const step = steps[index];
+  const shortStep = steps.findIndex(({ spoken }) => isTooShort(spoken));
 
   function seek(seconds: number) {
     if (!video.current || video.current.readyState === 0) return;
@@ -137,6 +139,14 @@ export function ReviewScreen({
               label="Voix off"
               rows={3}
               value={String(step.spoken ?? "")}
+              status={
+                isTooShort(step.spoken)
+                  ? {
+                      type: "error",
+                      message: `Au moins ${MIN_SPOKEN_WORDS} mots : la voix prononce mal les phrases plus courtes.`,
+                    }
+                  : undefined
+              }
               onChange={(value) => updateField("spoken", value)}
             />
             <Collapsible trigger="Bornes exactes" defaultIsOpen={false}>
@@ -167,10 +177,15 @@ export function ReviewScreen({
         <Button
           variant="primary"
           size="lg"
-          isDisabled={!canApprove || !scenario}
+          isDisabled={!canApprove || !scenario || shortStep !== -1}
           onClick={() => scenario && onApprove(scenario)}
           label="Approuver et monter"
         />
+        {shortStep !== -1 && (
+          <Text color="secondary">
+            Allongez la voix off de l’étape {shortStep + 1} pour continuer.
+          </Text>
+        )}
         {!scenario && (
           <Text color="secondary">Corrigez le JSON du scénario pour continuer.</Text>
         )}

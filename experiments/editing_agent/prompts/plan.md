@@ -15,6 +15,7 @@ Look at the frames you need with `view_frames`, especially just before and after
 - `narration`: what the voice says during the step, one or two short sentences, addressed to the viewer as « vous ». Describe what is visible on screen, with the exact names of the buttons and the exact text typed.
 - Frames do not show how many times the mouse was clicked, nor which key was pressed: do not say « double-cliquez » or « appuyez sur Entrée » without proof. Say « ouvrez » or « lancez » instead.
 - `spoken`: the same sentences, written as they must be pronounced, since the voice misreads technical terms: « 7-Zip » becomes « Sept Zip », « .exe » becomes « point exé », « 64 bits » becomes « soixante-quatre bits ».
+- `spoken` has at least five words, as the voice garbles shorter sentences: « Cliquez sur le bouton « Close » », not « Cliquez sur « Close » ». Write `narration` the same way.
 - The voice says about 18 characters per second. Aim for a narration that lasts about as long as its step: code can slow down or freeze the picture a little, not hide a long speech.
 - `title`: at most five words.
 

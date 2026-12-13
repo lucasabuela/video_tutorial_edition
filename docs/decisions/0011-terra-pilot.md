@@ -11,11 +11,11 @@ Decisions 0001 to 0008 describe an agent that only drafts a scenario, which code
 
 - **Jobs.** The React app polls the FastAPI run endpoint. The API records jobs in PostgreSQL. A separate worker claims jobs, renews their leases and records stages and tool names. There are three kinds of jobs: `plan`, `edit` and `revise`. A single job is active per project (unique index on active jobs). No job is held while a user reviews a plan.
 - **Planning.** A plan job runs `experiments/editing_agent/plan.py`. The model sees up to 50 overview frames and the still passages, without a transcript, uses `view_frames` and `submit`, and reviews its first valid plan on frames of each step. Limits: 15 calls and 100 frames. `plan.py` defines the plan format and `validate_plan`: steps with `start`, `end`, `title`, `narration`, `spoken` and `zoom`, and cuts with a `reason`. Each step is still anchored to an interval of the recording, and the backend checks the plan before saving it.
-- **Editing.** The user approves the plan before any preview. An edit job then runs the voice, the agent and the rendering in one job: Pocket TTS says the narration locally, the model may only respell a misread word (three times per step), and local Whisper checks each sound. Terra then writes the HyperFrames project, choosing titles, zooms, layout and overlays, with `bash` in a sandbox container that the worker starts through the Docker socket, without network and with every capability dropped. Code still checks the tools and validates the result. Limits: 40 calls, 40 images, 1800 s and $2; the worker waits 55 minutes for this stage, so that the agent stops itself first.
+- **Editing.** The user approves the plan before any preview. An edit job then runs the voice, the agent and the rendering in one job: Pocket TTS says the narration locally, `gpt-4o-transcribe` checks each sound, and the model is called only to respell a rejected sentence, twice at most (see "Checking the voice"). Terra then writes the HyperFrames project, choosing titles, zooms, layout and overlays, with `bash` in a sandbox container that the worker starts through the Docker socket, without network and with every capability dropped. Code still checks the tools and validates the result. Limits: 40 calls, 40 images, 1800 s and $2; the worker waits 55 minutes for this stage, so that the agent stops itself first.
 - **Revisions.** A revise job reads the previous successful project's artifacts and the user's instruction, keeps its base and audio, and writes a new artifact directory. It creates no scenario version. Editing an approved plan starts a new edit.
 - **Storage.** The scenario is stored on the job row (`jobs.scenario`), without a version number. Each attempt writes to `artifact_dir/<job>/<attempt>/`; the project, its renders and the final video are under `render/`. The rendered project, not the scenario, determines the video, so it is what each attempt keeps.
 - **Rendering.** HyperFrames renders the saved project. Rendering an existing project does not call the model. A preview is published after the render and voice checks pass. User-facing events contain progress codes rather than model text, shell commands or raw errors.
-- **Model.** Terra (`gpt-6.1-terra`) through the OpenAI API, for testing only. The target is the school's Aristote platform with GLM 5.3; the scripts still default to Qwen through Aristote. Frames and narration text go to OpenAI during tests; the voice is generated and transcribed locally.
+- **Model.** Terra (`gpt-6.1-terra`) through the OpenAI API, for testing only. The target is the school's Aristote platform with GLM 5.3; the scripts still default to Qwen through Aristote. Frames, narration text and the synthetic voice go to OpenAI during tests; the voice is generated locally.
 - **Fixture.** Only the known digest of the blurred fixture is accepted. The worker sends frames derived from that fixture and sandbox assets.
 
 ## Supersedes
@@ -32,6 +32,34 @@ Decisions 0001 to 0008 describe an agent that only drafts a scenario, which code
 - The rendering invariants of `CLAUDE.md` follow the pilot: rendering depends on the recording and a saved project.
 - Sending frames to OpenAI is acceptable only with the blurred fixture. Moving to Aristote with GLM 5.3 is required before real recordings are used.
 - Retention must cover every artifact before production.
+
+## Checking the voice
+
+The text of each sentence is known, so listening only checks that the voice said
+it. Code drives this: say, transcribe, compare. The model is called only to spell
+a rejected sentence again, twice at most; then the run stops and names the
+sentence to rewrite. Before, the model drove the loop and submitted the same
+rejected sounds until the 15-minute limit.
+
+`gpt-4o-transcribe` replaces the local Whisper, measured on 2026-12-13:
+
+| Listener | Time per sentence | Badly said « Cliquez sur « Close » » |
+|---|---|---|
+| Whisper large-v3-turbo, 4 CPU (M1) | 20 to 80 s | nonsense |
+| Kyutai stt-1b-en_fr, CPU | about 100 s | not tested |
+| `gpt-4o-transcribe` | about 0.5 s | nonsense |
+| `gpt-transcribe` | about 0.6 s | guesses the right sentence |
+| `whisper-1` | about 1.1 s | sometimes guesses it |
+
+Over 4 tries each, 8 good sounds scored 0.82 or more and 6 bad or incomplete
+ones 0.50 or less, for a threshold of 0.75. One wrong word in a long sentence
+still passes (0.86): misheard names make a stricter threshold unusable.
+
+- Sentences of 3 words or fewer were garbled, whatever their spelling; those of 6
+  words or more were not. `spoken` therefore needs at least 5 words.
+- The synthetic voice is sent to OpenAI, which already receives its text.
+- **OpenAI will shut down `gpt-4o-transcribe` on 2027-02-26.** Its replacement,
+  `gpt-transcribe`, must not be adopted without repeating this comparison.
 
 See [the architecture diagram](../architecture.excalidraw) and
 [local startup instructions](../../backend/README.md#local-7-zip-pilot).

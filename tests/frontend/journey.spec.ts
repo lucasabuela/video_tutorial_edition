@@ -11,8 +11,8 @@ const EDIT = "33333333-3333-4333-8333-333333333333";
 const SCENARIO = {
   title: "Installer 7-Zip",
   steps: [
-    { start: 0, end: 8, title: "Chercher", narration: "Cherchez.", spoken: "Cherchez." },
-    { start: 8, end: 20, title: "Installer", narration: "Installez.", spoken: "Ici." },
+    { start: 0, end: 8, title: "Chercher", ...said("Cherchez le site de 7-Zip.") },
+    { start: 8, end: 20, title: "Installer", ...said("Cliquez sur le bouton Install.") },
   ],
   cuts: [],
 };
@@ -170,6 +170,30 @@ test("waits for the approval of the scenario, then edits", async ({ page }, test
   await page.getByRole("button", { name: "Revenir à la vidéo" }).click();
   await page.getByRole("radio", { name: "Source" }).click();
   await expect(page.getByLabel("Enregistrement source")).toBeVisible();
+});
+
+test("asks to rewrite the sentence that the voice cannot say", async ({
+  page,
+}, testInfo) => {
+  const error = "voice_step_2_rejected";
+  const api = await mockProject(page, testInfo.outputPath("source.mp4"), [
+    { ...voiceRun(), status: "failed", stage: "failed", error },
+    planRun(),
+  ]);
+  await openProject(page);
+  await expect(page.getByText(/La voix prononce mal la phrase 2/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Corriger le scénario" }).click();
+
+  // A sentence which is too short cannot even be sent.
+  const approve = page.getByRole("button", { name: "Approuver et monter" });
+  const spoken = page.getByRole("textbox", { name: "Voix off" });
+  await spoken.fill("Cliquez sur « Close ».");
+  await expect(page.getByText(/Au moins 5 mots/).first()).toBeVisible();
+  await expect(page.getByText(/voix off de l’étape 1/)).toBeVisible();
+  await expect(approve).toBeDisabled();
+  await spoken.fill("Cliquez sur le bouton « Close ».");
+  await expect(approve).toBeEnabled();
+  expect(api.posted).toEqual([]);
 });
 
 test("explains a failure and retries the same edit", async ({ page }, testInfo) => {
@@ -337,4 +361,8 @@ function toolEvent(
     ...event(stage, `tool:${name}`, secondsAgo),
     tool: { id: `${stage}:${call}`, name, status: "succeeded", elapsed_ms: elapsed },
   };
+}
+
+function said(text: string) {
+  return { narration: text, spoken: text };
 }

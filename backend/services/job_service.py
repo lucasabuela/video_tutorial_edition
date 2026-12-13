@@ -305,6 +305,7 @@ class JobService:
                 "model_connection_timed_out",
                 "model_connection_closed",
             }
+            or re.fullmatch(r"voice_step_[1-9][0-9]?_rejected", error)
             else "generation_failed"
         )
         await self._change(claim, status="failed", stage="failed", error=code)

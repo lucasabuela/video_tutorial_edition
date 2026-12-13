@@ -1,6 +1,7 @@
 """Offline regression tests for worker-facing pipeline contracts."""
 
 import json
+import shlex
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,13 +10,15 @@ from unittest.mock import patch
 import pytest
 
 from backend.services.job_service import ToolCall
-from backend.worker.pilot import progress
+from backend.worker.pilot import progress, rejected_step
 
 sys.path.insert(0, str(Path(__file__).parent))
 from plan import validate_plan
 from sandbox import Sandbox, daemon_path
 from trial import ARISTOTE_MODEL, ToolTrace, add_usage, make_client, save_usage
-from voice import Listener, audio_window
+from voice import VoiceRejected, record
+
+SENTENCE = "Cliquez sur le bouton Close."
 
 
 def valid_plan():
@@ -26,8 +29,8 @@ def valid_plan():
                 "start": 0,
                 "end": 2,
                 "title": "Action",
-                "narration": "Cliquer",
-                "spoken": "Cliquer",
+                "narration": SENTENCE,
+                "spoken": SENTENCE,
                 "zoom": "",
             }
         ],
@@ -177,50 +180,106 @@ def test_offline_project_references(tmp_path):
     assert project_reference_errors(tmp_path)
 
 
-class FakeVoiceSandbox:
-    """Answer with the next transcript, and keep the Whisper commands."""
+@pytest.mark.parametrize(
+    ("spoken", "accepted"),
+    [("Cliquez sur « Close ».", False), ("Cliquez sur le bouton « Close ».", True)],
+)
+def test_short_sentence_is_refused(spoken, accepted):
+    plan = valid_plan()
+    plan["steps"][0]["spoken"] = spoken
+    assert (validate_plan(plan, 2, []) == []) is accepted
 
-    def __init__(self, *transcripts):
-        self.files = {"voice/1.wav": b"first"}
+
+class FakeVoice:
+    """The container, the transcriber and the model, with the given transcripts."""
+
+    def __init__(self, *transcripts, spelling="Cliquez sur le bouton Clauze."):
         self.transcripts = list(transcripts)
-        self.commands = []
+        self.said, self.requests, self.questions = [], [], []
+        self.audio = SimpleNamespace(
+            transcriptions=SimpleNamespace(create=self._transcribe)
+        )
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._answer))
+        self.spelling = spelling
+        self.seen = 0
 
-    def read(self, path):
-        return self.files[path]
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
 
     def bash(self, command):
-        if command.startswith("ffprobe"):
-            return 0, "5.28\n"
-        self.commands.append(command)
-        return 0, self.transcripts.pop(0)
+        if command.startswith("say "):
+            self.said.append(shlex.split(command)[2])
+        return 0, ""
+
+    def read(self, path):
+        return b"sound"
+
+    def _transcribe(self, **request):
+        self.requests.append(request)
+        return SimpleNamespace(text=self.transcripts.pop(0))
+
+    def _answer(self, *, messages, tools, **_):  # both required by ResponsesClient
+        # It only sends the messages added since its last call.
+        new = messages[self.seen :]
+        self.seen = len(messages)
+        self.questions += [m["content"] for m in new if m["role"] == "user"]
+        message = SimpleNamespace(content=self.spelling)
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=None)
+
+    def record(self, output):
+        with patch("voice.Sandbox", return_value=self):
+            record(valid_plan(), output, self, self, output / "v.mp4", "gpt-6.1-terra")
 
 
-@pytest.mark.parametrize(
-    ("duration", "window"),
-    [(1, 384), (5.28, 384), (9.84, 576), (27, 1472), (28, 0), (40, 0)],
-)
-def test_audio_window(duration, window):
-    assert audio_window(duration) == window
+def test_voice_needs_no_model_when_it_is_heard_correctly(tmp_path, capsys):
+    voice = FakeVoice("cliquez sur le bouton close")
+    voice.record(tmp_path)
+    assert voice.said == [SENTENCE]
+    assert voice.questions == []
+    assert (tmp_path / "1.wav").read_bytes() == b"sound"
+    assert json.loads((tmp_path / "voice-verified.json").read_text())["plan"]
+    # The expected text would let the transcriber guess a badly said sentence.
+    assert SENTENCE not in str(voice.requests)
+    events = [progress(line, 1) for line in capsys.readouterr().out.splitlines()]
+    assert ("voice", "step:1/1", None) in events
 
 
-def test_sound_is_transcribed_again_only_when_it_changes():
-    sandbox = FakeVoiceSandbox("Cliquer", "Fermer")
-    listener = Listener(sandbox)
-    assert listener.hear("voice/1.wav") == "Cliquer"
-    assert listener.check("voice/1.wav", valid_plan()["steps"][0]) == ("Cliquer", 1)
-    assert len(sandbox.commands) == 1
-    sandbox.files["voice/1.wav"] = b"second"
-    assert listener.hear("voice/1.wav") == "Fermer"
+def test_model_spells_a_rejected_sentence_again(tmp_path, capsys):
+    voice = FakeVoice("Kykes rocruz", SENTENCE)
+    voice.record(tmp_path)
+    assert voice.said == [SENTENCE, voice.spelling]
+    assert "Kykes rocruz" in voice.questions[0]
+    tools = [
+        event[2]
+        for line in capsys.readouterr().out.splitlines()
+        if (event := progress(line, 1)) and event[2] and event[2].status != "running"
+    ]
+    assert [(tool.id, tool.name, tool.status) for tool in tools] == [
+        ("voice:1-1", "say", "succeeded"),
+        ("voice:1-2", "listen", "rejected"),
+        ("voice:1-3", "say", "succeeded"),
+        ("voice:1-4", "listen", "succeeded"),
+    ]
 
 
-def test_rejection_needs_a_full_window():
-    step = valid_plan()["steps"][0]
-    sandbox = FakeVoiceSandbox("Cliquer Cliquer Cliquer", "Cliquer")
-    assert Listener(sandbox).check("voice/1.wav", step) == ("Cliquer", 1)
-    assert ["-ac 384 " in command for command in sandbox.commands] == [True, False]
-    assert "-ac 0 " in sandbox.commands[1]
-    sandbox = FakeVoiceSandbox("Fermer", "Fermer")
-    assert Listener(sandbox).check("voice/1.wav", step) == ("Fermer", 0)
+def test_voice_stops_after_two_new_spellings(tmp_path):
+    voice = FakeVoice("Kruz", "Krach", "Kruz", spelling="")
+    with pytest.raises(VoiceRejected, match="step 1"):
+        voice.record(tmp_path)
+    assert voice.said == [SENTENCE] * 3
+    assert ["Krach" in question for question in voice.questions] == [False, True]
+    assert not (tmp_path / "voice-verified.json").exists()
+
+
+def test_worker_reads_the_rejected_step():
+    line = 'TUTOGEN_EVENT {"stage": "voice", "message": "Rejected step %s"}'
+    assert rejected_step(line % 6, 7) == "voice_step_6_rejected"
+    assert rejected_step(line % 8, 7) is None
+    assert rejected_step(line % "6; secret", 7) is None
+    assert rejected_step("Rejected step 6", 7) is None
 
 
 def test_valid_plan_is_accepted_after_view_frames_spend_the_budget(tmp_path):

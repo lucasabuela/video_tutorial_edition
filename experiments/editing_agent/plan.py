@@ -34,6 +34,7 @@ MAX_FRAMES = 100
 OVERVIEW_STEP = 3  # seconds between the frames sent at first
 TOLERANCE = 0.11  # seconds
 CHARACTERS_PER_SECOND = 18
+MIN_SPOKEN_WORDS = 5  # the voice garbles shorter sentences
 
 STILL_SECONDS = 2  # shorter still passages are normal
 SPARE_SECONDS = 3  # still time a step may keep beyond its narration
@@ -103,6 +104,12 @@ def plan_errors(
         for field in ("title", "narration", "spoken"):
             if not step[field].strip():
                 errors.append(f"step {i}: {field} is empty")
+        # As in the frontend, frontend/src/spokenWords.ts.
+        if len(re.findall(r"\S*\w\S*", step["spoken"])) < MIN_SPOKEN_WORDS:
+            errors.append(
+                f"step {i}: spoken needs at least {MIN_SPOKEN_WORDS} words, the voice "
+                "garbles shorter sentences"
+            )
         length = step["end"] - step["start"]
         speech = len(step["spoken"]) / CHARACTERS_PER_SECOND
         if speech > 2 * length + 1:

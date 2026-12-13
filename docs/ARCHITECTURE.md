@@ -99,8 +99,8 @@ flowchart LR
     api["FastAPI"]
     db[("PostgreSQL · jobs and tool events")]
     worker["Worker"]
-    model["OpenAI · Terra"]
-    tools["Offline Docker · Pocket TTS, Whisper, HyperFrames"]
+    model["OpenAI · Terra, gpt-4o-transcribe"]
+    tools["Offline Docker · Pocket TTS, HyperFrames"]
 
     ui <-->|"run status and tool calls"| api
     api <-->|"enqueue and read"| db

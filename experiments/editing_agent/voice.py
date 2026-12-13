@@ -1,16 +1,17 @@
-"""A model records the voice-over of a plan, then code fits the picture to it.
+"""Code records and checks the voice-over of a plan, then fits the picture to it.
+
+The voice is made offline in a container. Each sound is transcribed by OpenAI, which
+needs OPENAI_API_KEY whatever the model, and compared with its step.
 
 Writes to OUTPUT_DIR the voice of each step, `base.mp4` and `brief.md`, ready for
-`trial.py --project OUTPUT_DIR`. The voice image includes the speech verifier.
+`trial.py --project OUTPUT_DIR`.
 
 Usage: uv run python experiments/editing_agent/voice.py VIDEO PLAN OUTPUT_DIR
 """
 
 import argparse
 import difflib
-import hashlib
 import json
-import math
 import re
 import shlex
 import shutil
@@ -25,90 +26,44 @@ from trial import (
     ToolTrace,
     add_usage,
     call_model,
+    call_provider,
     check_budget,
     event,
     make_client,
     media_duration,
+    openai_client,
     request_options,
     save_usage,
-    tool,
 )
 
 IMAGE = "tutogen-editing-voice"
-WHISPER = "/opt/whisper/model.bin"
-MAX_CALLS = 40
-# Whisper always encodes 30 s, whatever the sound lasts, which is most of its time.
-# This keeps just enough 20 ms positions for the sentence, and some silence.
-WINDOW_PER_SECOND, WINDOW_STEP, MIN_WINDOW, FULL_WINDOW = 50, 64, 384, 1500
-WINDOW_MARGIN = 1.5  # seconds
+# Chosen on our own sounds: it writes nonsense for a badly said sentence, while
+# gpt-transcribe guesses the right one. See docs/decisions/0011-terra-pilot.md.
+TRANSCRIBER = "gpt-4o-transcribe"
+MAX_SPELLINGS = 3  # the plan's, then two by the model
 MIN_SIMILARITY = 0.75  # lower: words are missing; names are always misheard a little
 LEAD, TAIL = 0.3, 0.4  # seconds of silence around the voice of a step
 MAX_SPEED, MIN_SPEED = 1.5, 0.75  # beyond, the picture is held instead
 
-TOOLS = [
-    tool("bash", "Run a command in /work. 240 s at most.", command={"type": "string"}),
-    tool(
-        "listen",
-        "Transcribe a sound file of the container.",
-        path={"type": "string"},
-    ),
-    tool("submit", "Hand in voice/1.wav, voice/2.wav… Errors are returned to you."),
-]
+
+class VoiceRejected(Exception):
+    """The voice cannot say a step: the user has to write it differently."""
+
+    def __init__(self, step: int) -> None:
+        super().__init__(f"step {step} is not said clearly")
+        self.step = step
 
 
-def audio_window(duration: float) -> int:
-    """Return the `--audio-ctx` for a sound; 0 is Whisper's full 30 s window."""
-    needed = math.ceil((duration + WINDOW_MARGIN) * WINDOW_PER_SECOND / WINDOW_STEP)
-    window = max(needed * WINDOW_STEP, MIN_WINDOW)
-    return window if window < FULL_WINDOW else 0
-
-
-class Listener:
-    """Transcribe inside the offline voice container, once per distinct sound."""
-
-    def __init__(self, sandbox: Sandbox) -> None:
-        self.sandbox = sandbox
-        self.heard: dict[tuple[str, bool], str] = {}
-
-    def hear(self, sound: str, full: bool = False) -> str:
-        # The content, not the path: the model may have recorded the file again.
-        key = (hashlib.sha256(self.sandbox.read(sound)).hexdigest(), full)
-        if key not in self.heard:
-            self.heard[key] = self._transcribe(sound, full)
-        return self.heard[key]
-
-    def check(self, sound: str, step: dict[str, Any]) -> tuple[str, float]:
-        """Return what was heard and its score, with a full window before rejecting.
-
-        A short window is faster but sometimes repeats the last sentence.
-        """
-        heard = self.hear(sound)
-        score = similarity(heard, step)
-        if score < MIN_SIMILARITY:
-            heard = self.hear(sound, full=True)
-            score = similarity(heard, step)
-        return heard, score
-
-    def _transcribe(self, sound: str, full: bool) -> str:
-        path = shlex.quote(sound)
-        window = 0
-        if not full:
-            code, text = self.sandbox.bash(
-                f"ffprobe -v error -show_entries format=duration -of csv=p=0 {path}"
-            )
-            if code:
-                raise RuntimeError("the speech verifier could not read the audio")
-            window = audio_window(float(text))
-        code, text = self.sandbox.bash(
-            "ready=$(mktemp /tmp/tutogen-asr.XXXXXX.wav) && "
-            """trap 'rm -f "$ready"' EXIT && """
-            f'ffmpeg -v error -y -i {path} -ar 16000 -ac 1 "$ready" && '
-            f"whisper-cli -l fr -nt -np -ac {window} -m {WHISPER} "
-            '-f "$ready" 2>/dev/null'
-        )
-        if code:
-            raise RuntimeError("the speech verifier could not read the audio")
-        return " ".join(text.split())
+def transcribe(client: Any, sound: Path) -> str:
+    """Return what is heard. The expected text is never sent: it would be a hint."""
+    heard = call_provider(
+        client.audio.transcriptions.create,
+        model=TRANSCRIBER,
+        file=sound,
+        language="fr",
+        timeout=60,
+    )
+    return " ".join(heard.text.split())
 
 
 def similarity(heard: str, step: dict[str, Any]) -> float:
@@ -123,103 +78,102 @@ def similarity(heard: str, step: dict[str, Any]) -> float:
     )
 
 
+class Speller:
+    """Ask the model to spell a sentence the way the voice says it correctly."""
+
+    def __init__(self, client: Any, model: str, output: Path) -> None:
+        self.client, self.model, self.output = client, model, output
+        self.tokens = {"input": 0, "cached": 0, "output": 0}
+        self.calls = 0
+        # One conversation that only grows, as `ResponsesClient` requires.
+        self.messages: list[Any] = [
+            {"role": "system", "content": (HERE / "prompts/voice.md").read_text()}
+        ]
+
+    def spell(self, step: dict[str, Any], tried: str, heard: str) -> str:
+        request = f"Sentence: {step['narration']}\nTried: {tried}\nHeard: {heard}"
+        self.messages.append({"role": "user", "content": request})
+        check_budget(self.model, self.tokens, self.messages)
+        response = call_model(
+            self.client,
+            model=self.model,
+            messages=self.messages,
+            tools=[],
+            timeout=120,
+            **request_options(self.model),
+        )
+        self.calls += 1
+        add_usage(self.tokens, response)
+        save_usage(self.output, "voice", self.model, self.tokens, self.calls)
+        spelling = " ".join((response.choices[0].message.content or "").split())
+        self.messages.append({"role": "assistant", "content": spelling})
+        return spelling
+
+
+def record_step(
+    number: int,
+    step: dict[str, Any],
+    output: Path,
+    sandbox: Sandbox,
+    transcriber: Any,
+    speller: Speller,
+) -> float:
+    """Write the sound of a step once it is heard correctly. Return its score."""
+    sound = output / f"{number}.wav"
+    text = step["spoken"]
+    for attempt in range(1, MAX_SPELLINGS + 1):
+        trace = ToolTrace("voice", f"{number}-{2 * attempt - 1}", "say")
+        code, message = sandbox.bash(f"say voice/{number}.wav {shlex.quote(text)}")
+        trace.finish(f"exit code {code}")
+        if code:
+            raise RuntimeError(f"the voice could not be made: {message}")
+        sound.write_bytes(sandbox.read(f"/work/voice/{number}.wav"))
+
+        trace = ToolTrace("voice", f"{number}-{2 * attempt}", "listen")
+        heard = transcribe(transcriber, sound)
+        score = similarity(heard, step)
+        if score >= MIN_SIMILARITY:
+            trace.finish("Accepted.")
+            return score
+        trace.finish("Rejected:")
+        if attempt < MAX_SPELLINGS:
+            # An empty answer is not worth a sound: keep the text of the plan.
+            text = speller.spell(step, text, heard) or step["spoken"]
+    raise VoiceRejected(number)
+
+
 def record(
     plan: dict[str, Any],
     output: Path,
     client: Any,
+    transcriber: Any,
     video: Path,
     model: str = ARISTOTE_MODEL,
 ) -> None:
+    """Code says and checks each step; the model only helps with the rejected ones."""
     steps = plan["steps"]
-    request = "\n".join(
-        f"Step {i}. Shown: {step['narration']}\n  Suggested: {step['spoken']}"
-        for i, step in enumerate(steps, 1)
-    )
-    messages: list[Any] = [
-        {"role": "system", "content": (HERE / "prompts/voice.md").read_text()},
-        {"role": "user", "content": request},
-    ]
-
-    def fetch(sandbox: Sandbox, path: str, name: str) -> Path:
-        local = output / name
-        local.write_bytes(sandbox.read(path))
-        return local
-
+    speller = Speller(client, model, output)
+    save_usage(output, "voice", model, speller.tokens, 0)
     with Sandbox(video, image=IMAGE) as sandbox:
-        code, _ = sandbox.bash(
-            f"command -v whisper-cli && test -r {WHISPER} && mkdir -p voice"
-        )
+        code, message = sandbox.bash("command -v say && mkdir -p voice")
         if code:
-            raise RuntimeError("rebuild the voice image to install its speech verifier")
-        listener = Listener(sandbox)
-        tokens = {"input": 0, "cached": 0, "output": 0}
-        for number in range(1, MAX_CALLS + 1):
-            check_budget(model, tokens, messages)
-            event("voice", f"Model call {number}")
-            response = call_model(
-                client,
-                model=model,
-                messages=messages,
-                tools=TOOLS,
-                timeout=600,
-                **request_options(model),
+            raise RuntimeError(f"rebuild the voice image: {message}")
+        for number, step in enumerate(steps, 1):
+            score = record_step(number, step, output, sandbox, transcriber, speller)
+            event(
+                "voice",
+                f"Verified step {number}",
+                similarity=round(score, 3),
+                step=number,
+                total=len(steps),
             )
-            add_usage(tokens, response)
-            save_usage(output, "voice", model, tokens, number)
-            reply = response.choices[0].message
-            messages.append(reply.model_dump(exclude_none=True))
-            if not reply.tool_calls:
-                messages.append({"role": "user", "content": "Use a tool, or submit."})
-                continue
-            for index, call in enumerate(reply.tool_calls, 1):
-                trace = ToolTrace("voice", f"{number}-{index}", call.function.name)
-                try:
-                    args = json.loads(call.function.arguments or "{}")
-                    if call.function.name == "bash":
-                        code, text = sandbox.bash(str(args["command"]))
-                        text = f"exit code {code}\n{text}"
-                    elif call.function.name == "listen":
-                        text = f"Heard: {listener.hear(str(args['path']))}"
-                    else:
-                        errors = []
-                        for i, step in enumerate(steps, 1):
-                            voice_path = f"/work/voice/{i}.wav"
-                            fetch(sandbox, voice_path, f"{i}.wav")
-                            heard, score = listener.check(voice_path, step)
-                            event(
-                                "voice",
-                                f"Verified step {i}",
-                                similarity=round(score, 3),
-                                step=i,
-                                total=len(steps),
-                            )
-                            if score < MIN_SIMILARITY:
-                                errors.append(f"step {i}: heard « {heard} »")
-                        if not errors:
-                            (output / "voice-history.json").write_text(
-                                json.dumps(messages, ensure_ascii=False, indent=1)
-                            )
-                            (output / "voice-verified.json").write_text(
-                                json.dumps(
-                                    {
-                                        "plan": plan,
-                                        "model": model,
-                                        "model_calls": number,
-                                    },
-                                    ensure_ascii=False,
-                                )
-                            )
-                            event("voice", "Voice accepted", model_calls=number)
-                            trace.finish("Accepted.")
-                            return
-                        text = "Rejected:\n- " + "\n- ".join(errors)
-                except Exception as error:  # a wrong call must not end the recording
-                    text = f"Error: {type(error).__name__}: {error}"
-                trace.finish(text)
-                messages.append(
-                    {"role": "tool", "tool_call_id": call.id, "content": text}
-                )
-    raise SystemExit("No accepted voice: call limit reached.")
+    (output / "voice-verified.json").write_text(
+        json.dumps(
+            {"plan": plan, "model": model, "model_calls": speller.calls},
+            ensure_ascii=False,
+        )
+    )
+    event("voice", "Voice accepted", model_calls=speller.calls)
 
 
 def build(plan: dict[str, Any], output: Path, video: Path, mascot: bool) -> None:
@@ -309,7 +263,19 @@ def main() -> None:
         print("Voice already recorded: delete the .wav files to make it again.")
     else:
         client = make_client(options.model)
-        record(plan, options.output, client, options.video, options.model)
+        transcriber, _ = openai_client()
+        try:
+            record(
+                plan,
+                options.output,
+                client,
+                transcriber,
+                options.video,
+                options.model,
+            )
+        except VoiceRejected as error:
+            event("voice", f"Rejected step {error.step}")
+            raise SystemExit(str(error)) from error
     (options.output / "plan.json").write_text(
         json.dumps(plan, ensure_ascii=False, indent=2)
     )

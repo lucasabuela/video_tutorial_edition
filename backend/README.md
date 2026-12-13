@@ -101,3 +101,16 @@ The [`Dockerfile`](../Dockerfile) builds the API image. In development, the `bac
 - Inside a container, `localhost` is the container itself. On the Compose network, PostgreSQL is called `postgres`; `compose.yaml` sets `TUTOGEN_DATABASE_URL` accordingly, which takes priority over `backend/.env`.
 - The image does not include `backend/.env`. Videos are written to `data/` on the host, the same directory as an API run with uv: **never run both at once.**
 - **There is no authentication yet.** Keep `127.0.0.1` in the port settings: without it, other machines may be able to reach the API.
+
+## Local 7-Zip pilot
+
+Set `OPENAI_API_KEY` in the repository-root `.env`, then start the stack:
+
+```sh
+docker compose up -d --build --wait
+```
+
+Upload `data/runs/7zip/source.mp4` at <http://localhost:5173>. Follow runs with
+`docker compose logs -f worker`. The worker uses the local Docker socket to
+start offline editing containers. Set `TUTOGEN_DOCKER_SOCKET` if Docker Desktop
+does not expose `/var/run/docker.sock`.

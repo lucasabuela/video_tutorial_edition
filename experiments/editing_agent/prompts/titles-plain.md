@@ -1,0 +1,1 @@
+1. One title at the start of each step, with the step's title as its text. Visible for about 3 s, easy to read, and not covering what the voice talks about. All titles must share the same sober style.

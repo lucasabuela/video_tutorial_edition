@@ -2,6 +2,8 @@
 
 The look of the interface and the rules for its components. The reasons are in [decision 0010](../docs/decisions/0010-visual-identity.md); the reference is the static mockup [`docs/design/mockup.html`](../docs/design/mockup.html), which loads the real tokens. Open it in a browser; the bar at the bottom switches views and themes.
 
+**The pilot departs from this document:** it uses the Astryx component library and shows one screen at a time instead of the sidebar and the tabs below. See the update in [decision 0010](../docs/decisions/0010-visual-identity.md). The principles, the tokens and the timeline rules still apply.
+
 ## Principles
 
 - Sober: hierarchy and states first, no decoration. One action color, the CentraleSupélec plum.

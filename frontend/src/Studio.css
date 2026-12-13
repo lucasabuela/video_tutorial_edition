@@ -1,0 +1,59 @@
+/* The editor uses the same content edges for its header, upload panel and project. */
+.studio {
+  --studio-width: 1120px;
+
+  display: block;
+  min-height: 100svh;
+  height: auto;
+}
+
+.studio .studio-header,
+.studio .studio-main {
+  padding-inline: max(var(--s-5), calc((100% - var(--studio-width)) / 2));
+}
+
+.studio .studio-header {
+  background: var(--surface);
+}
+
+.studio .studio-header .logo {
+  height: 30px;
+  max-width: 42vw;
+  object-fit: contain;
+}
+
+.studio-wordmark {
+  font-size: 25px;
+  font-weight: 650;
+  letter-spacing: -0.06em;
+  line-height: 1;
+}
+
+.studio-skip {
+  position: absolute;
+  inset-block-start: var(--s-2);
+  inset-inline-start: var(--s-2);
+  z-index: 1;
+  padding: var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--action);
+  transform: translateY(-160%);
+}
+
+.studio-skip:focus {
+  transform: none;
+}
+
+.studio .studio-main {
+  gap: var(--s-5);
+  padding-block: var(--s-6) var(--s-6);
+  overflow: visible;
+}
+
+@media (max-width: 720px) {
+  .studio .studio-header,
+  .studio .studio-main {
+    padding-inline: var(--s-4);
+  }
+}

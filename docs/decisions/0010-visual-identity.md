@@ -25,6 +25,16 @@ The reference is the static mockup [`docs/design/mockup.html`](../design/mockup.
 - **Code layout:** `src/components/` (no API calls, everything through props), `src/screens/` (data and assembly), `src/api/`. Same idea as the backend rule that routes go through services.
 - **Scope:** computers from about 1024 px wide; below that the columns stack without special care. No mobile version.
 
+## Update, 2026-12-13: proposed, to confirm with the team
+
+The pilot's interface departs from the decision above on three points:
+
+- **Component library:** Astryx (`@astryxdesign/core`, Meta, open source) provides the steppers, trees, file inputs and forms. They are accessible by default and would otherwise be ours to write and test. Its theme takes our tokens.
+- **Structure:** one screen at a time (create, progress, review, result), each with one main action, instead of a sidebar and three tabs. The first version showed too much at once.
+- **Cost:** estimated in dollars, since the pilot calls OpenAI ([0011](0011-terra-pilot.md)) and not the school's infrastructure.
+
+The tone, the tokens, the timeline and the rules about states still apply. The mockup shows the earlier structure.
+
 ## Consequences
 
 - `Chat.tsx` must be split: its upload messages and progress bar move to the source column. That refactoring is a separate change.

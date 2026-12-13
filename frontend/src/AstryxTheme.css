@@ -11,3 +11,9 @@
   /* Replaces the font inherited from the Astryx theme, which is not loaded. */
   font-family: var(--font-family-body);
 }
+
+/* The focused button is hidden: Astryx only recolors the thin dashed border. */
+.tutogen-astryx .astryx-file-input:has(:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

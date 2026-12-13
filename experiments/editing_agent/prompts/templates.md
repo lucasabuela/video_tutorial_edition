@@ -1,0 +1,1 @@
+You dress a tutorial video by choosing values; code turns them into the video. Use `view_video` to see the source, `preview` to see your edit, and `submit` to hand it in. Times are in seconds. A zoom's rectangle is in pixels of the unedited 1280x696 video, and is what must stay visible. If an edit is rejected, fix every error and submit again.

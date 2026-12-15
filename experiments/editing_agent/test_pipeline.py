@@ -387,3 +387,28 @@ def test_video_size_is_measured(tmp_path):
         check=True,
     )
     assert video_size(video) == (1919, 1081)
+
+
+INTRO = "Dans ce tutoriel, vous allez installer 7-Zip."
+OUTRO = "Vous savez maintenant installer 7-Zip."
+
+
+def plan_with_cards():
+    plan = valid_plan()
+    plan["intro"] = {"narration": INTRO, "spoken": INTRO}
+    plan["outro"] = {"narration": OUTRO, "spoken": OUTRO}
+    return plan
+
+
+def test_intro_and_conclusion_are_optional_but_checked():
+    assert validate_plan(plan_with_cards(), 2, []) == []
+    plan = plan_with_cards()
+    plan["intro"]["spoken"] = "Installez 7-Zip."
+    assert validate_plan(plan, 2, []) == [
+        "intro: spoken needs at least 5 words, the voice garbles shorter sentences"
+    ]
+    plan["outro"] = {"spoken": OUTRO}
+    assert "outro must have narration and spoken texts" in validate_plan(plan, 2, [])
+    plan = plan_with_cards()
+    plan["outro"]["spoken"] = "Vous savez " * 20
+    assert "more than 160 characters" in validate_plan(plan, 2, [])[0]

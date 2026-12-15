@@ -39,11 +39,21 @@ FRAME_WIDTH = 1280  # wider frames are scaled down before they are sent
 TOLERANCE = 0.11  # seconds
 CHARACTERS_PER_SECOND = 18
 MIN_SPOKEN_WORDS = 5  # the voice garbles shorter sentences
+# The intro and the conclusion stay short: viewers skip a long introduction.
+MAX_BOOKEND_CHARACTERS = 160  # about 9 s of speech
+BOOKENDS = ("intro", "outro")
 
 STILL_SECONDS = 2  # shorter still passages are normal
 SPARE_SECONDS = 3  # still time a step may keep beyond its narration
 
 NUMBER, STRING = {"type": "number"}, {"type": "string"}
+
+
+SPEECH = {
+    "type": "object",
+    "properties": {"narration": STRING, "spoken": STRING},
+    "required": ["narration", "spoken"],
+}
 
 
 def items(**properties: Any) -> dict[str, Any]:
@@ -76,6 +86,8 @@ TOOLS = [
             zoom=STRING,
         ),
         cuts=items(start=NUMBER, end=NUMBER, reason=STRING),
+        intro=SPEECH,
+        outro=SPEECH,
     ),
 ]
 
@@ -97,19 +109,51 @@ def still_passages(video: Path) -> list[tuple[float, float]]:
     return [(float(a), float(b)) for a, b in zip(starts, ends, strict=False)]
 
 
+def too_short(spoken: str) -> bool:
+    """As in the frontend, frontend/src/spokenWords.ts."""
+    return len(re.findall(r"\S*\w\S*", spoken)) < MIN_SPOKEN_WORDS
+
+
+def bookend_errors(plan: dict[str, Any]) -> list[str]:
+    """The intro and the conclusion are optional, so that older plans stay valid."""
+    errors = []
+    for name in BOOKENDS:
+        if name not in plan:
+            continue
+        part = plan[name]
+        if not isinstance(part, dict) or any(
+            not isinstance(part.get(field), str) for field in ("narration", "spoken")
+        ):
+            errors.append(f"{name} must have narration and spoken texts")
+            continue
+        for field in ("narration", "spoken"):
+            if not part[field].strip():
+                errors.append(f"{name}: {field} is empty")
+        if too_short(part["spoken"]):
+            errors.append(
+                f"{name}: spoken needs at least {MIN_SPOKEN_WORDS} words, the voice "
+                "garbles shorter sentences"
+            )
+        if len(part["spoken"]) > MAX_BOOKEND_CHARACTERS:
+            errors.append(
+                f"{name}: spoken has more than {MAX_BOOKEND_CHARACTERS} characters, "
+                "keep it short"
+            )
+    return errors
+
+
 def plan_errors(
     plan: dict[str, Any], duration: float, still: list[tuple[float, float]]
 ) -> list[str]:
     """Steps and cuts must cover the recording exactly once."""
-    errors = []
+    errors = bookend_errors(plan)
     if not plan["steps"]:
         errors.append("there is no step")
     for i, step in enumerate(plan["steps"], 1):
         for field in ("title", "narration", "spoken"):
             if not step[field].strip():
                 errors.append(f"step {i}: {field} is empty")
-        # As in the frontend, frontend/src/spokenWords.ts.
-        if len(re.findall(r"\S*\w\S*", step["spoken"])) < MIN_SPOKEN_WORDS:
+        if too_short(step["spoken"]):
             errors.append(
                 f"step {i}: spoken needs at least {MIN_SPOKEN_WORDS} words, the voice "
                 "garbles shorter sentences"

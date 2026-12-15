@@ -311,6 +311,7 @@ class JobService:
                 "model_proxy_failed",
                 "model_connection_timed_out",
                 "model_connection_closed",
+                "model_budget_exceeded",
                 "voice_intro_rejected",
                 "voice_outro_rejected",
             }

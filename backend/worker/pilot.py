@@ -218,6 +218,8 @@ def model_error(line: str) -> str | None:
         if isinstance(reason, str):
             return CONNECTION_ERRORS.get(reason, "model_connection_failed")
         return "model_connection_failed"
+    if value.get("message") == "budget_exceeded":
+        return "model_budget_exceeded"
     status = value.get("status")
     if value.get("message") == "request_failed" and type(status) is int:
         return PROVIDER_ERRORS.get(status, "model_provider_failed")

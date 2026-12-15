@@ -159,13 +159,20 @@ def test_tool_trace_redacts_result_and_reports_nonzero_shell_exit(capsys):
     assert finished[2].elapsed_ms is not None
 
 
-def test_terra_guards_preserve_qwen_defaults():
+def test_terra_guards_preserve_qwen_defaults(capsys):
     from trial import check_budget, request_options
+
+    from backend.worker.pilot import model_error
 
     assert request_options(ARISTOTE_MODEL) == {}
     assert request_options("gpt-6.1-terra") == {"max_completion_tokens": 16000}
+    # A $0.18 plan, stopped at its 5th call by the former 300 000 limit.
+    check_budget("gpt-6.1-terra", {"input": 367136, "output": 1611}, [])
     with pytest.raises(RuntimeError, match="observed token"):
-        check_budget("gpt-6.1-terra", {"input": 300000, "output": 0}, [])
+        check_budget("gpt-6.1-terra", {"input": 2000000, "output": 0}, [])
+    # The user is told why, instead of a generic failure.
+    line = capsys.readouterr().out.strip()
+    assert model_error(line) == "model_budget_exceeded"
     with pytest.raises(RuntimeError, match="context estimate"):
         check_budget(
             "gpt-6.1-terra", {"input": 0, "output": 0}, [{"content": "x" * 350000}]

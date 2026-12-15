@@ -63,6 +63,7 @@ def test_queue_leases_and_artifact_versions(database: Engine, tmp_path: Path) ->
             for error, saved in (
                 ("voice_step_6_rejected", "voice_step_6_rejected"),
                 ("voice_intro_rejected", "voice_intro_rejected"),
+                ("model_budget_exceeded", "model_budget_exceeded"),
                 ("voice_step_6_rejected: secret", "generation_failed"),
             ):
                 await service.enqueue(project_id, "edit", claim.id, {"steps": []}, None)

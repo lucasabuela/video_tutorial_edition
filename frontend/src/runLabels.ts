@@ -67,6 +67,8 @@ export function failureLabel(code: string | null): string {
     model_access_denied: "La clé API ne donne pas accès à Terra.",
     model_unavailable: "Terra est introuvable chez le fournisseur configuré.",
     model_rate_limited: "Le fournisseur a atteint sa limite de requêtes ou de quota.",
+    model_budget_exceeded:
+      "Terra a atteint la limite de tokens ou de coût fixée pour cette étape. Relancez-la : il lui faut parfois moins d’appels.",
     model_provider_failed: "Le fournisseur de Terra a renvoyé une erreur.",
     model_connection_failed:
       "Le worker ne parvient pas à joindre le fournisseur de Terra.",

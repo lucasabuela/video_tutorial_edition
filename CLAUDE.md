@@ -42,7 +42,7 @@ When `backend/rendering/` is added, add a rule that it does not import `agent`, 
 ## Invariants
 
 - The system never invents a step that was not filmed: each step is anchored to a real interval of the recording.
-- Rendering depends only on the recording and a saved scenario version; it can be re-run without the agent. Final rendering requires an approved version.
+- Rendering depends only on the recording and a saved project (in the pilot, the HyperFrames project written by the agent); it can be re-run without the model. An edit requires an approved plan (see `docs/decisions/0011-terra-pilot.md`).
 - Rendering is reproducible.
 - No video is versioned (see `data/README.md`).
 - Upload limits are enforced by the API while it receives the file, never only by the frontend. There is no `await` between checking the limits and reserving the space.

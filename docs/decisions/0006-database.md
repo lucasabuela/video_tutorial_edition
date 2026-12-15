@@ -1,7 +1,7 @@
 # 0006 — Database
 
 - Date: 2026-12-01
-- Status: proposed
+- Status: partly superseded by 0011
 
 ## Context
 

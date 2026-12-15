@@ -1,7 +1,7 @@
 # 0001 — Components and jobs
 
 - Date: 2026-12-01
-- Status: proposed
+- Status: partly superseded by 0011
 
 ## Context
 

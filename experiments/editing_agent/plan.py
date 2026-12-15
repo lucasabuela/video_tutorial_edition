@@ -1,6 +1,7 @@
 """Ask a model for the steps, cuts and voice-over of a silent recording.
 
-Frames are sent to Aristote: run `redact.py` on the recording first.
+Frames are sent to the model provider (Aristote, or OpenAI for Terra): run `redact.py`
+on the recording first.
 
 Usage: uv run python experiments/editing_agent/plan.py VIDEO OUTPUT_DIR [--model NAME]
 """

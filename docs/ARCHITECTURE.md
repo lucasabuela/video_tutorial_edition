@@ -110,6 +110,10 @@ flowchart LR
     worker <-->|"checked tools"| tools
 ```
 
+An edit opens and closes on intro and conclusion cards that code draws from the
+approved plan, renders with HyperFrames and joins to the body with ffmpeg; the
+model never writes them (decision 0014).
+
 Compose applies migrations before starting the API and worker. The worker
 starts tool containers through the local Docker socket. For each tool call it
 stores the name, stage, status and elapsed time in the job's event history.

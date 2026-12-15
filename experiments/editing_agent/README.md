@@ -64,6 +64,13 @@ installed `node_modules`, skills and Git metadata are excluded. Rerendering need
 no model or API key. Both revision and rerender check that the final video retains
 the verified base audio. Docker always uses `--network none`.
 
+When the plan has `intro` and `outro`, `voice.py` also writes `bookends/`: the
+intro and conclusion cards, drawn by `bookends.py` from a fixed template (mascot,
+bubble, CentraleSupélec logo), with their verified voices. Each trial copies it and,
+once the body is accepted, renders the cards with the same image and joins them to
+it; `final.mp4` is then card, body and card. See
+`docs/decisions/0014-intro-and-conclusion.md`.
+
 Progress lines begin with `TUTOGEN_EVENT ` followed by a JSON object with `stage`
 and `message`. Model/tool milestones contain no command arguments or credentials.
 Plan and voice save cumulative token usage and estimated cost after each call in

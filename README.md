@@ -36,7 +36,7 @@ npm --prefix frontend run dev                  # frontend, in a second terminal
 ```
 
 Then open <http://localhost:5173> (not `127.0.0.1`).
-For the full editing pilot, see [the 7-Zip setup](backend/README.md#local-7-zip-pilot).
+For the full editing pilot, see [its setup](backend/README.md#local-pilot).
 
 To stop, run `docker compose stop` (and press `Ctrl+C` in the terminals on the host). The data is kept.
 

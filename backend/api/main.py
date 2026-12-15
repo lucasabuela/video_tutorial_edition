@@ -24,12 +24,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         await check_schema_version(engine)
         sessions = create_sessions(engine)
-        service = RecordingService(settings.recording, sessions)
+        service = RecordingService(
+            settings.recording, sessions, settings.pilot_accept_any_recording
+        )
         service.prepare()
         await service.report_unknown_files()
         app.state.recording_service = service
         app.state.job_service = JobService(
-            sessions, service.config.upload_dir, settings.artifact_dir
+            sessions,
+            service.config.upload_dir,
+            settings.artifact_dir,
+            settings.pilot_accept_any_recording,
         )
         yield
     finally:

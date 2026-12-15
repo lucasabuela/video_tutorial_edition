@@ -49,9 +49,10 @@ export function failureLabel(code: string | null): string {
   if (step) return `La voix prononce mal la phrase ${step}. Reformulez sa voix off.`;
   const labels: Record<string, string> = {
     unsupported_pilot_recording:
-      "Dans « Choisir une vidéo », sélectionnez le fichier flouté data/runs/7zip/source.mp4.",
-    demo_recording_required: "Chargez le fichier 7-Zip flouté fourni pour ce pilote.",
-    pilot_source_unavailable: "Le fichier de démonstration est indisponible.",
+      "Le serveur n’accepte que la démonstration 7-Zip floutée. Pour tester d’autres vidéos, activez TUTOGEN_PILOT_ACCEPT_ANY_RECORDING.",
+    demo_recording_required: "Chargez une vidéo acceptée par ce pilote.",
+    pilot_source_unavailable:
+      "La vidéo de ce projet est indisponible ou a changé depuis son envoi.",
     worker_interrupted: "Le worker a été interrompu. Vous pouvez relancer l’étape.",
     invalid_scenario:
       "Vérifiez les durées, l’ordre des étapes et les champs du scénario.",

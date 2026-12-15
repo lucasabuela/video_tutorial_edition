@@ -40,9 +40,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
       project_not_found: "Ce projet n’existe plus sur le serveur.",
       job_already_active: "Un traitement est déjà en cours pour ce projet.",
       unsupported_pilot_recording:
-        "Ce pilote accepte uniquement la vidéo de démonstration 7-Zip approuvée et déjà floutée. Choisissez cette vidéo pour continuer.",
-      pilot_source_unavailable:
-        "La vidéo de démonstration du pilote est indisponible sur le serveur.",
+        "Le serveur n’accepte pas cette vidéo pour le pilote : seule la démonstration 7-Zip floutée est autorisée, sauf si TUTOGEN_PILOT_ACCEPT_ANY_RECORDING est activé.",
+      pilot_source_unavailable: "La vidéo de ce projet est indisponible sur le serveur.",
     };
     throw new Error(
       (code && messages[code]) ||

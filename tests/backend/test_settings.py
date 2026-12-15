@@ -36,3 +36,18 @@ def test_file_is_not_loaded_during_tests(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_path_does_not_depend_on_the_current_directory() -> None:
     root = Path(__file__).resolve().parents[2]
     assert root / "backend" / ".env" == settings.ENV_FILE
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(None, False), ("", False), ("false", False), ("0", False), ("True", True)],
+)
+def test_pilot_flag_reads_true_and_false(value: str | None, expected: bool) -> None:
+    env = {} if value is None else {"TUTOGEN_PILOT_ACCEPT_ANY_RECORDING": value}
+    assert settings.Settings.from_env(env).pilot_accept_any_recording is expected
+
+
+def test_pilot_flag_rejects_other_values() -> None:
+    # `bool("flase")` would be true and open the pilot to every recording.
+    with pytest.raises(ValueError, match="TUTOGEN_PILOT_ACCEPT_ANY_RECORDING"):
+        settings.Settings.from_env({"TUTOGEN_PILOT_ACCEPT_ANY_RECORDING": "flase"})

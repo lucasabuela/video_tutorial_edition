@@ -386,8 +386,9 @@ def main() -> None:
                         "Valid. Now review it: frames of each step (start, middle and "
                         "end while the frame budget allows) are in the next message. "
                         "Is every gesture, name and typed text really visible? Does "
-                        "each step contain its action? Fix what is wrong, then submit "
-                        "again."
+                        "each step contain its action, and end on its visible result, "
+                        "not on an empty or loading window? Fix what is wrong, then "
+                        "submit again."
                     )
                 else:
                     # Reviewed, or no frame left to review it with: a valid plan is

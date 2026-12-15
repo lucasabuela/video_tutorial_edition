@@ -279,7 +279,10 @@ def build(plan: dict[str, Any], output: Path, video: Path, mascot: bool) -> None
         (HERE / "prompts/brief-plan.md")
         .read_text()
         .format(
-            titles=(HERE / "prompts" / titles).read_text().strip(),
+            titles=(HERE / "prompts" / titles)
+            .read_text()
+            .strip()
+            .format(**title_sizes(height)),
             title=plan["title"],
             width=width,
             height=height,
@@ -287,6 +290,18 @@ def build(plan: dict[str, Any], output: Path, video: Path, mascot: bool) -> None
             steps="\n".join(lines),
         )
     )
+
+
+def title_sizes(height: int) -> dict[str, int]:
+    """Mascot and bubble sizes in pixels, as a share of the video's height.
+
+    Fixed pixels looked right on 720p but tiny on a 1652 px Retina recording.
+    """
+    return {
+        "mascot_height": round(height * 0.3),
+        "font": round(height * 0.04),
+        "outline": max(3, round(height / 400)),
+    }
 
 
 def main() -> None:

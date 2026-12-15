@@ -19,7 +19,7 @@ import bookends
 from plan import overview_times, validate_plan
 from sandbox import Sandbox, daemon_path
 from trial import ARISTOTE_MODEL, ToolTrace, add_usage, make_client, save_usage
-from voice import VoiceRejected, record, video_size
+from voice import HERE, VoiceRejected, record, title_sizes, video_size
 
 SENTENCE = "Cliquez sur le bouton Close."
 
@@ -532,3 +532,12 @@ def test_every_sentence_is_said_in_one_call(tmp_path):
         "voice/intro.wav",
         "voice/outro.wav",
     ]
+
+
+def test_the_mascot_grows_with_the_video():
+    """A Retina recording needs a bigger mascot than 720p, and every size is filled."""
+    small, large = title_sizes(720), title_sizes(1652)
+    assert large["mascot_height"] > 2 * small["mascot_height"]
+    text = (HERE / "prompts/titles-mascot.md").read_text().format(**large)
+    assert f"{large['mascot_height']} px high" in text
+    assert "{" not in text

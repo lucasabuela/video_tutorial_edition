@@ -28,7 +28,8 @@ Look at the frames you need with `view_frames`, especially just before and after
 
 The video opens and closes on a card where the CentraleSupélec mascot speaks; the code draws it.
 
-- `intro`: one sentence that tells the goal of the tutorial, from what the recording really shows, for example « Dans ce tutoriel, vous allez télécharger 7-Zip, puis l’installer. ». `narration` is shown under the video's title, `spoken` is said.
+- `title`: the video's title, at most eight words, as general as the task. When the recording follows one case of a broader procedure, for example macOS in a guide that also covers Windows and Linux, do not name that case in the title: « Configurer Aristote dans OpenCode », not « Configurer Aristote dans OpenCode sur macOS ».
+- `intro`: one sentence that tells the goal of the tutorial, from what the recording really shows, for example « Dans ce tutoriel, vous allez télécharger 7-Zip, puis l’installer. ». It names the case filmed, if any: « Dans ce tutoriel, vous allez configurer Aristote dans OpenCode, ici sur macOS. ». `narration` is shown under the video's title, `spoken` is said.
 - `outro`: one short sentence that sums up what the viewer now knows how to do. Nothing that the recording does not show: no advice, no next step, no invitation to subscribe. The card lists the step titles itself.
 - Same rules for `spoken` as for the steps: at least five words, at most 160 characters.
 

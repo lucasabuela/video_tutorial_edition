@@ -212,9 +212,9 @@ class FakeVoice:
     def __exit__(self, *_):
         pass
 
-    def bash(self, command):
+    def bash(self, command, timeout=240):
         if command.startswith("say "):
-            self.said.append(shlex.split(command)[2])
+            self.said += shlex.split(command)[2::2]
         return 0, ""
 
     def read(self, path):
@@ -268,7 +268,7 @@ def test_model_spells_a_rejected_sentence_again(tmp_path, capsys):
         if (event := progress(line, 1)) and event[2] and event[2].status != "running"
     ]
     assert [(tool.id, tool.name, tool.status) for tool in tools] == [
-        ("voice:1-1", "say", "succeeded"),
+        ("voice:all-1", "say", "succeeded"),
         ("voice:1-2", "listen", "rejected"),
         ("voice:1-3", "say", "succeeded"),
         ("voice:1-4", "listen", "succeeded"),
@@ -430,6 +430,24 @@ def test_voice_says_the_intro_and_the_conclusion(tmp_path, capsys):
     assert "Verified intro" in capsys.readouterr().out
 
 
+def test_worker_shows_the_intro_voice_calls(tmp_path, capsys):
+    voice = FakeVoice(SENTENCE, "Kruz", INTRO, OUTRO)
+    voice.record(tmp_path, plan_with_cards())
+    tools = [
+        (event[2].id, event[2].name, event[2].status)
+        for line in capsys.readouterr().out.splitlines()
+        if (event := progress(line, 1)) and event[2] and event[2].status != "running"
+    ]
+    assert tools == [
+        ("voice:all-1", "say", "succeeded"),
+        ("voice:1-2", "listen", "succeeded"),
+        ("voice:intro-2", "listen", "rejected"),
+        ("voice:intro-3", "say", "succeeded"),
+        ("voice:intro-4", "listen", "succeeded"),
+        ("voice:outro-2", "listen", "succeeded"),
+    ]
+
+
 def test_a_badly_said_intro_is_named(tmp_path):
     voice = FakeVoice(SENTENCE, "Kruz", "Krach", "Kruz", spelling="")
     with pytest.raises(VoiceRejected, match=r"^intro is not said clearly$") as error:
@@ -498,3 +516,19 @@ def test_each_part_keeps_its_sound_in_sync():
     assert "atrim=duration=20.500000" in graph
     assert graph.endswith("concat=n=3:v=1:a=1[v][a]")
     assert "+bitexact" in words
+
+
+def test_every_sentence_is_said_in_one_call(tmp_path):
+    """Loading the model costs more than saying a sentence: once per job."""
+    voice = FakeVoice(SENTENCE, INTRO, OUTRO)
+    calls = []
+    bash = voice.bash
+    voice.bash = lambda command, timeout=240: calls.append(command) or bash(command)
+    voice.record(tmp_path, plan_with_cards())
+    says = [command for command in calls if command.startswith("say ")]
+    assert len(says) == 1
+    assert shlex.split(says[0])[1::2] == [
+        "voice/1.wav",
+        "voice/intro.wav",
+        "voice/outro.wav",
+    ]

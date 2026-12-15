@@ -116,6 +116,21 @@ class Speller:
         return spelling
 
 
+def say(sandbox: Sandbox, texts: dict[str, str], output: Path, call: str) -> None:
+    """Write `<name>.wav` for each text, in one call: the model is loaded once."""
+    trace = ToolTrace("voice", call, "say")
+    pairs = " ".join(
+        f"voice/{name}.wav {shlex.quote(text)}" for name, text in texts.items()
+    )
+    # Loading takes about 12 s, then each sentence about 1.2 times its length.
+    code, message = sandbox.bash(f"say {pairs}", timeout=120 + 30 * len(texts))
+    trace.finish(f"exit code {code}")
+    if code:
+        raise RuntimeError(f"the voice could not be made: {message}")
+    for name in texts:
+        (output / f"{name}.wav").write_bytes(sandbox.read(f"/work/voice/{name}.wav"))
+
+
 def record_step(
     name: str,
     step: dict[str, Any],
@@ -124,18 +139,14 @@ def record_step(
     transcriber: Any,
     speller: Speller,
 ) -> float:
-    """Write the sound of a step, the intro or the conclusion once it is heard
+    """Check the sound of a step, the intro or the conclusion, already said with
+    its plan's text; say it again as the model spells it until it is heard
     correctly. Return its score."""
     sound = output / f"{name}.wav"
     text = step["spoken"]
     for attempt in range(1, MAX_SPELLINGS + 1):
-        trace = ToolTrace("voice", f"{name}-{2 * attempt - 1}", "say")
-        code, message = sandbox.bash(f"say voice/{name}.wav {shlex.quote(text)}")
-        trace.finish(f"exit code {code}")
-        if code:
-            raise RuntimeError(f"the voice could not be made: {message}")
-        sound.write_bytes(sandbox.read(f"/work/voice/{name}.wav"))
-
+        if attempt > 1:
+            say(sandbox, {name: text}, output, f"{name}-{2 * attempt - 1}")
         trace = ToolTrace("voice", f"{name}-{2 * attempt}", "listen")
         heard = transcribe(transcriber, sound)
         score = similarity(heard, step)
@@ -165,6 +176,14 @@ def record(
         code, message = sandbox.bash("command -v say && mkdir -p voice")
         if code:
             raise RuntimeError(f"rebuild the voice image: {message}")
+        parts = {str(number): step for number, step in enumerate(steps, 1)}
+        parts |= {name: plan[name] for name in bookends.parts(plan)}
+        say(
+            sandbox,
+            {name: part["spoken"] for name, part in parts.items()},
+            output,
+            "all-1",
+        )
         for number, step in enumerate(steps, 1):
             score = record_step(
                 str(number), step, output, sandbox, transcriber, speller

@@ -174,7 +174,10 @@ def parse_tool(event: dict[str, Any], stage: str) -> ToolCall | None:
         not isinstance(tool, str)
         or tool not in TOOLS
         or not isinstance(call_id, str)
-        or not re.fullmatch(r"[1-9][0-9]{0,2}-[1-9][0-9]{0,2}", call_id)
+        # A model reply, or the voice's batch ("all"), intro or conclusion.
+        or not re.fullmatch(
+            r"(?:[1-9][0-9]{0,2}|all|intro|outro)-[1-9][0-9]{0,2}", call_id
+        )
         or not isinstance(state, str)
         or state not in TOOL_STATES
     ):

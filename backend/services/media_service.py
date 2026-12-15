@@ -20,7 +20,11 @@ class ProbeUnavailable(Exception):
 
 
 async def check_video(
-    path: Path, *, max_duration_seconds: float, timeout_seconds: float
+    path: Path,
+    *,
+    max_duration_seconds: float,
+    timeout_seconds: float,
+    require_audio: bool = True,
 ) -> float:
     """Checks the container, tracks and duration, and returns the duration.
 
@@ -29,7 +33,7 @@ async def check_video(
     """
     output = await _run_ffprobe(path, timeout_seconds)
     try:
-        return _check_metadata(json.loads(output), max_duration_seconds)
+        return _check_metadata(json.loads(output), max_duration_seconds, require_audio)
     except (ValueError, TypeError, KeyError, AttributeError) as error:
         raise InvalidVideo("invalid_video") from error
 
@@ -73,7 +77,9 @@ async def _run_ffprobe(path: Path, timeout_seconds: float) -> bytes:
     return output
 
 
-def _check_metadata(metadata: dict[str, Any], max_duration_seconds: float) -> float:
+def _check_metadata(
+    metadata: dict[str, Any], max_duration_seconds: float, require_audio: bool
+) -> float:
     container = metadata["format"]
     # ffprobe gives MP4 and QuickTime (MOV) the same format name.
     brand = container.get("tags", {}).get("major_brand", "").strip()
@@ -88,7 +94,7 @@ def _check_metadata(metadata: dict[str, Any], max_duration_seconds: float) -> fl
     }
     if "video" not in tracks:
         raise InvalidVideo("missing_video_track")
-    if "audio" not in tracks:
+    if require_audio and "audio" not in tracks:
         raise InvalidVideo("missing_audio_track")
 
     duration = float(container["duration"])

@@ -22,8 +22,7 @@ test("uploads a video without changing it", async ({ page }, testInfo) => {
   await sendFile(page, video);
 
   // Only shown if the response contains a project ID.
-  await expect(page.getByText("Vidéo reçue (1 s).")).toBeVisible();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+  await expectAnalysis(page);
   expectOnlyStoredFile(video);
 });
 
@@ -35,9 +34,9 @@ test("explains why a fake MP4 is rejected", async ({ page }) => {
   });
 
   await expect(
-    page.getByText("Ce fichier n’est pas une vidéo MP4 valide."),
+    shownText(page, "Ce fichier n’est pas une vidéo MP4 valide."),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Réessayer l’envoi" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Réessayer l’envoi" })).toBeDisabled();
   expect(storedFiles()).toEqual([]);
 });
 
@@ -59,7 +58,7 @@ for (const [code, message] of [
 
     await sendFile(page, makeVideo(testInfo.outputPath("video.mp4")));
 
-    await expect(page.getByText(message)).toBeVisible();
+    await expect(shownText(page, message)).toBeVisible();
     await expect(page.getByRole("button", { name: "Réessayer l’envoi" })).toBeVisible();
   });
 }
@@ -74,7 +73,7 @@ test("removes the partial file when the upload is cancelled", async ({
   await waitForPartialFile();
   await page.getByRole("button", { name: "Annuler l’envoi" }).click();
 
-  await expect(page.getByText("Envoi annulé.")).toBeVisible();
+  await expect(shownText(page, "Envoi annulé.")).toBeVisible();
   await expect.poll(storedFiles).toEqual([]);
 });
 
@@ -90,7 +89,7 @@ test("can retry after the connection is lost", async ({ page }, testInfo) => {
     relay.cut();
 
     await expect(
-      page.getByText("La connexion au serveur a été interrompue."),
+      shownText(page, "La connexion au serveur a été interrompue."),
     ).toBeVisible();
     await expect.poll(storedFiles).toEqual([]);
 
@@ -98,7 +97,7 @@ test("can retry after the connection is lost", async ({ page }, testInfo) => {
     await removeSpeedLimit();
     await page.getByRole("button", { name: "Réessayer l’envoi" }).click();
 
-    await expect(page.getByText("Vidéo reçue (1 s).")).toBeVisible();
+    await expectAnalysis(page);
     expectOnlyStoredFile(video);
   } finally {
     await relay.close();
@@ -108,8 +107,19 @@ test("can retry after the connection is lost", async ({ page }, testInfo) => {
 type FileToSend = Parameters<ReturnType<Page["getByLabel"]>["setInputFiles"]>[0];
 
 async function sendFile(page: Page, file: FileToSend) {
-  await page.getByLabel("Choisir une vidéo").setInputFiles(file);
-  await page.getByRole("button", { name: "Envoyer la vidéo" }).click();
+  await page.locator('input[type="file"]').setInputFiles(file);
+  await page.getByRole("button", { name: "Lancer l’analyse" }).click();
+}
+
+/** Astryx also copies messages into a hidden live region, for screen readers. */
+function shownText(page: Page, text: string) {
+  return page.locator("form").getByText(text);
+}
+
+async function expectAnalysis(page: Page) {
+  await expect(page.locator('[aria-current="step"]')).toContainText(
+    "Analyse et scénario",
+  );
 }
 
 /** Creates a valid video, large enough for a slow upload to be interrupted. */

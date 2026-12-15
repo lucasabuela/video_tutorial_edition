@@ -1,0 +1,77 @@
+/* Shared by the screens: spacing and alignment only, the look comes from Astryx. */
+
+.group {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: center;
+}
+
+.create {
+  display: grid;
+  gap: var(--s-5);
+  max-width: 640px;
+}
+
+.stepper {
+  max-width: 640px;
+}
+
+.stepTime {
+  margin-inline-start: auto;
+}
+
+.video {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-md);
+  background: #000;
+}
+
+.review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--s-6);
+  align-items: start;
+}
+
+.fields {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fields legend {
+  padding: 0;
+  margin-bottom: var(--s-4);
+}
+
+.bounds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-3);
+  padding-top: var(--s-2);
+}
+
+.revision {
+  display: grid;
+  gap: var(--s-3);
+  max-width: 640px;
+}
+
+@media (max-width: 900px) {
+  .review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

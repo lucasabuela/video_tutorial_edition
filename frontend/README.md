@@ -2,6 +2,8 @@
 
 React, TypeScript and Vite. To install and start the project, see the [main README](../README.md). Run all commands from the root of the repository.
 
+The look and the component rules are in [DESIGN.md](DESIGN.md).
+
 | Action | Command |
 |---|---|
 | Install the dependencies | `npm --prefix frontend ci` |

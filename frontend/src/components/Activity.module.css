@@ -1,0 +1,9 @@
+.tree {
+  padding-top: var(--s-3);
+  max-width: 720px;
+}
+
+.tool {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}

@@ -1,0 +1,40 @@
+/*
+ * Design tokens: the only place where colors, spacing, radii and motion are defined.
+ * Components use these variables and never hard-code values. See frontend/DESIGN.md.
+ */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#f7f9fa, #10181c);
+  --surface: light-dark(#ffffff, #18232a);
+  --tint: light-dark(#f3e8ee, #3b2432);
+  --ink: light-dark(#1f3038, #e6edf0);
+  --muted: light-dark(#56646b, #a3b2ba);
+  --line: color-mix(in srgb, var(--ink) 15%, transparent);
+  --line-strong: color-mix(in srgb, var(--ink) 50%, transparent);
+  /* The plum of the CentraleSupélec logo, lighter in the dark theme. */
+  --action: light-dark(#62003b, #d6a6bd);
+  --on-action: light-dark(#ffffff, #2a0a1c);
+
+  /* States. A color is never the only sign of a state: it always comes with a label. */
+  --success: light-dark(#1d6b3a, #7fd49a);
+  --warning: light-dark(#8a5300, #f2b866);
+  --danger: light-dark(#a62b21, #ffa198);
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 20px;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}

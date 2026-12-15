@@ -778,6 +778,9 @@ def main() -> None:
         build_base(base)
     if options.project:
         shutil.copy(options.project / "brief.md", output / "brief.md")
+        # The intro and conclusion cards travel with the project (bookends.py).
+        if (options.project / "bookends").is_dir():
+            shutil.copytree(options.project / "bookends", output / "bookends")
     else:
         (output / "brief.md").write_text(brief())
     if revision_request:
@@ -824,6 +827,12 @@ def main() -> None:
                 project=output,
                 revision_request=revision_request,
             )
+    if result["outcome"] == "accepted":
+        import bookends
+
+        image_id = json.loads((output / "runtime.json").read_text())["image_id"]
+        if errors := bookends.add(output, image_id):
+            result = {**result, "outcome": "rejected", "errors": errors}
     (output / "result.json").write_text(json.dumps(result, indent=2))
     print(json.dumps(result, indent=2))
     print(f"Written to {output.resolve()}/", flush=True)

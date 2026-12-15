@@ -15,6 +15,7 @@ from backend.services.job_service import ToolCall
 from backend.worker.pilot import progress, rejected_step
 
 sys.path.insert(0, str(Path(__file__).parent))
+import bookends
 from plan import overview_times, validate_plan
 from sandbox import Sandbox, daemon_path
 from trial import ARISTOTE_MODEL, ToolTrace, add_usage, make_client, save_usage
@@ -412,3 +413,62 @@ def test_intro_and_conclusion_are_optional_but_checked():
     plan = plan_with_cards()
     plan["outro"]["spoken"] = "Vous savez " * 20
     assert "more than 160 characters" in validate_plan(plan, 2, [])[0]
+
+
+def tone(path, seconds):
+    subprocess.run(
+        [
+            *("ffmpeg", "-v", "error", "-f", "lavfi", "-i"),
+            *(f"sine=duration={seconds}", str(path)),
+        ],
+        check=True,
+    )
+
+
+def test_cards_are_written_from_the_plan_only(tmp_path):
+    plan = plan_with_cards()
+    plan["title"] = "Installer <7-Zip> & le lancer"
+    tone(tmp_path / "intro.wav", 2)
+    tone(tmp_path / "outro.wav", 1)
+    bookends.prepare(plan, tmp_path, 1280, 814)
+    folder = tmp_path / "bookends"
+    timing = json.loads((folder / "bookends.json").read_text())
+    assert timing["seconds"] == {"intro": 4.1, "outro": 4.0}
+    intro = (folder / "intro/index.html").read_text()
+    # Text from the plan cannot become markup.
+    assert 'Installer <span class="nobreak">&lt;7-Zip&gt;</span> &amp; le' in intro
+    assert bookends.shown(INTRO) in intro
+    assert "window.__timelines['main']=tl" in intro
+    for forbidden in ("Date.now", "Math.random", "setTimeout", "http"):
+        assert forbidden not in intro
+    outro = (folder / "outro/index.html").read_text()
+    assert '<li class="item">Action</li>' in outro and OUTRO not in outro
+    assert (folder / "outro/assets/logo.png").is_file()
+    assert (folder / "outro/assets/mascot.png").is_file()
+
+
+def test_no_card_without_intro_or_conclusion(tmp_path):
+    (tmp_path / "bookends").mkdir()
+    bookends.prepare(valid_plan(), tmp_path, 1280, 814)
+    assert not (tmp_path / "bookends").exists()
+    assert bookends.add(tmp_path, "sha256:" + "0" * 64) == []
+
+
+def test_each_part_keeps_its_sound_in_sync():
+    command = bookends.join_command({"intro": 4.1, "outro": 4.0}, 0.9, 20.5, 1280, 814)
+    words = shlex.split(command)
+    inputs = [words[i + 1] for i, word in enumerate(words) if word == "-i"]
+    assert inputs == [
+        "/tmp/intro.mp4",
+        "intro.wav",
+        "assets/base.mp4",
+        "/tmp/outro.mp4",
+        "outro.wav",
+    ]
+    graph = words[words.index("-filter_complex") + 1]
+    assert "[0:v]" in graph and "[1:a]" in graph and "[2:v]" in graph
+    assert "[2:a]" in graph and "[3:v]" in graph and "[4:a]" in graph
+    assert graph.count("adelay=900:all=1") == 2
+    assert "atrim=duration=20.500000" in graph
+    assert graph.endswith("concat=n=3:v=1:a=1[v][a]")
+    assert "+bitexact" in words

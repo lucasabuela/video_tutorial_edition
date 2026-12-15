@@ -106,9 +106,7 @@ test("shows the stage, its time and its tool calls", async ({ page }, testInfo) 
   await expect(currentStep(page)).toContainText("Voix off");
 });
 
-test("shows relaunched runs as attempts of the same step", async ({
-  page,
-}, testInfo) => {
+test("shows relaunched runs as attempts of the same step", async ({ page }, testInfo) => {
   const failed = (id: string, kind: string, error: string) =>
     makeRun({ id, kind, status: "failed", stage: "failed", error });
   await mockProject(page, testInfo.outputPath("source.mp4"), [
@@ -226,7 +224,9 @@ test("corrects the introduction that the voice cannot say", async ({
   await expect(page.getByText(/voix off de l’introduction/)).toBeVisible();
   await expect(approve).toBeDisabled();
   await intro.fill("Dans ce tutoriel, vous allez installer Sept Zip.");
-  await page.getByRole("textbox", { name: "Titre de la vidéo" }).fill("Installer 7-Zip vite");
+  await page
+    .getByRole("textbox", { name: "Titre de la vidéo" })
+    .fill("Installer 7-Zip vite");
   await approve.click();
   await expect.poll(() => api.posted.length).toBe(1);
   const sent = api.posted[0].scenario as Record<string, Record<string, unknown>>;

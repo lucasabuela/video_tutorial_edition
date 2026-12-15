@@ -29,6 +29,10 @@ DEMO = ROOT / "data" / "runs" / "7zip"
 SOURCE = DEMO / "source.mp4"
 MODEL = "gpt-6.1-terra"
 STAGE_TIMEOUT = 15 * 60
+# trial.py checks its own 1800 s limit before each model call, so one call (300 s) and
+# the final render (900 s) can still follow it. The worker waits longer, so that
+# trial.py stops itself and writes its history and costs (test_pipeline.py checks it).
+OVERLAYS_TIMEOUT = 55 * 60
 HEARTBEAT_INTERVAL = 15
 # Failed heartbeats tolerated in a row: 2 minutes, well under the 5 minutes after which
 # `recover_stale` takes the job back.
@@ -175,7 +179,7 @@ def parse_tool(event: dict[str, Any], stage: str) -> ToolCall | None:
         return None
     if state == "running":
         elapsed = None
-    elif type(elapsed) is not int or not 0 <= elapsed <= STAGE_TIMEOUT * 1000:
+    elif type(elapsed) is not int or not 0 <= elapsed <= OVERLAYS_TIMEOUT * 1000:
         return None
     return ToolCall(f"{stage}:{call_id}", tool, state, elapsed)
 
@@ -207,6 +211,7 @@ async def script(
     *args: str,
     steps: int = 0,
     failure_code: str | None = None,
+    time_limit: float = STAGE_TIMEOUT,
 ) -> None:
     await jobs.milestone(job, stage, f"stage:{stage}")
     env = {
@@ -232,7 +237,7 @@ async def script(
     active_stage = stage
     provider_error = None
     try:
-        async with asyncio.timeout(STAGE_TIMEOUT):
+        async with asyncio.timeout(time_limit):
             async for line in process.stdout:
                 text = line.decode(errors="replace").strip()
                 if error := model_error(text):
@@ -369,6 +374,7 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
         *options,
         "--output",
         str(render_dir),
+        time_limit=OVERLAYS_TIMEOUT,
     )
     if read_json(render_dir / "result.json").get("outcome") != "accepted":
         raise PilotError("render_rejected")

@@ -271,3 +271,19 @@ def test_review_frames_shrink_to_the_budget_left():
     assert len(review_times(steps, 10, 7)) == 6
     assert len(review_times(steps, 10, 4)) == 4
     assert review_times(steps, 10, 0) == []
+
+
+def test_worker_waits_longer_than_the_trial_can_run():
+    """The worker must let trial.py stop itself and write its results."""
+    import trial
+
+    from backend.worker import pilot
+
+    slow = pilot.MODEL == trial.ARISTOTE_MODEL
+    limit = trial.SLOW_MAX_SECONDS if slow else trial.MAX_SECONDS
+    call = trial.SLOW_CALL_SECONDS if slow else trial.CALL_SECONDS
+    render = trial.RENDER_SECONDS
+    # The time limit is checked before each call: one call and the final render can
+    # still start just before it.
+    timeout = pilot.OVERLAYS_TIMEOUT
+    assert timeout > limit + call + render

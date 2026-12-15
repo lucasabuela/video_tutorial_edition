@@ -51,6 +51,8 @@ MAX_CALLS = 40
 MAX_IMAGES = 40
 MAX_SECONDS = 1800
 MAX_DOLLARS = 2.0
+CALL_SECONDS = 300  # per model call
+RENDER_SECONDS = 900  # per final render
 # The project's sovereign model, as in agent/runtime.py and scripts/try_agent.py.
 ARISTOTE_URL = "https://llm.aristote.education/v1"
 ARISTOTE_MODEL = "qwen-3.8-27b"
@@ -277,7 +279,9 @@ class Trial:
         if code:
             return [f"`hyperframes check` failed: {text}{summary(report)}"]
         event("rendering", "stage:rendering")
-        code, text = self.sandbox.bash(f"{RENDER} -o /tmp/final.mp4", timeout=900)
+        code, text = self.sandbox.bash(
+            f"{RENDER} -o /tmp/final.mp4", timeout=RENDER_SECONDS
+        )
         if code:
             return [f"the render failed: {text[-3000:]}"]
         video = self.output / "final.mp4"
@@ -411,7 +415,7 @@ def run(
         else ""
     )
     max_seconds = SLOW_MAX_SECONDS if slow else MAX_SECONDS
-    call_seconds = SLOW_CALL_SECONDS if slow else 300
+    call_seconds = SLOW_CALL_SECONDS if slow else CALL_SECONDS
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": prompt},
         {

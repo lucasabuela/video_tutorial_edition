@@ -28,7 +28,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from backend.database.engine import Sessions
 from backend.database.models import ProjectRow, RecordingRow
-from backend.pilot_fixture import APPROVED_SHA256
+from backend.pilot_fixture import pilot_accepts
 from backend.services.media_service import check_video
 from backend.settings import RecordingConfig as RecordingConfig
 
@@ -58,9 +58,15 @@ class UploadRejected(Exception):
 
 
 class RecordingService:
-    def __init__(self, config: RecordingConfig, sessions: Sessions) -> None:
+    def __init__(
+        self,
+        config: RecordingConfig,
+        sessions: Sessions,
+        accept_any_recording: bool = False,
+    ) -> None:
         self.config = config
         self._sessions = sessions
+        self._accept_any_recording = accept_any_recording
         self._active_uploads = 0
 
     def prepare(self) -> None:
@@ -170,7 +176,8 @@ class RecordingService:
                 part,
                 max_duration_seconds=config.max_duration_seconds,
                 timeout_seconds=config.probe_timeout_seconds,
-                require_audio=sha256 != APPROVED_SHA256,
+                # The pilot replaces the sound with a synthetic voice.
+                require_audio=not pilot_accepts(sha256, self._accept_any_recording),
             )
             final = part.with_suffix(".mp4")
             await asyncio.to_thread(_publish, part, final)

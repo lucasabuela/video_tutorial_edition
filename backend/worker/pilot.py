@@ -1,4 +1,4 @@
-"""Run the 7-Zip pilot in a separate process from the HTTP API."""
+"""Run the editing pilot in a separate process from the HTTP API."""
 
 import asyncio
 import hashlib
@@ -19,14 +19,12 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from backend.database.engine import create_engine, create_sessions, database_url
 from backend.database.schema_version import check_schema_version
-from backend.pilot_fixture import APPROVED_SHA256
+from backend.pilot_fixture import pilot_accepts
 from backend.services.job_service import ClaimedJob, JobRejected, JobService, ToolCall
 from backend.settings import Settings, load_development_env
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENT = ROOT / "experiments" / "editing_agent"
-DEMO = ROOT / "data" / "runs" / "7zip"
-SOURCE = DEMO / "source.mp4"
 MODEL = "gpt-6.1-terra"
 STAGE_TIMEOUT = 15 * 60
 # trial.py checks its own 1800 s limit before each model call, so one call (300 s) and
@@ -81,16 +79,20 @@ class PilotError(Exception):
     """An error which can be returned to the frontend as a stable code."""
 
 
-def approved_source(destination: Path, uploaded_sha256: str) -> None:
-    """Snapshot the explicitly approved local source before any model processes it."""
-    if uploaded_sha256 != APPROVED_SHA256:
+def approved_source(destination: Path, job: ClaimedJob, accept_any: bool) -> None:
+    """Snapshot the uploaded recording before any model processes it.
+
+    The copy is checked against the digest saved at upload, so the scripts work on
+    exactly the recording that the pilot accepted.
+    """
+    if not pilot_accepts(job.source_sha256, accept_any):
         raise PilotError("unsupported_pilot_recording")
     try:
-        shutil.copyfile(SOURCE, destination)
+        shutil.copyfile(job.source_path, destination)
     except OSError:
         raise PilotError("pilot_source_unavailable") from None
     with destination.open("rb") as source:
-        if hashlib.file_digest(source, "sha256").hexdigest() != APPROVED_SHA256:
+        if hashlib.file_digest(source, "sha256").hexdigest() != job.source_sha256:
             raise PilotError("pilot_source_unavailable")
 
 
@@ -296,7 +298,7 @@ def model_cost(paths: list[Path]) -> float | None:
 
 
 async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None:
-    if job.source_sha256 != APPROVED_SHA256:
+    if not pilot_accepts(job.source_sha256, jobs.accept_any_recording):
         raise PilotError("unsupported_pilot_recording")
     attempt = uuid4().hex
     work = artifact_dir / str(job.id) / attempt
@@ -304,7 +306,7 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
     model = ("--model", MODEL)
     if job.kind == "plan":
         source = work / "source.mp4"
-        await asyncio.to_thread(approved_source, source, job.source_sha256)
+        await asyncio.to_thread(approved_source, source, job, jobs.accept_any_recording)
         plan_dir = work / "plan"
         await script(
             jobs,
@@ -331,7 +333,7 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
         raise PilotError("invalid_scenario")
     if job.kind == "edit":
         source = work / "source.mp4"
-        await asyncio.to_thread(approved_source, source, job.source_sha256)
+        await asyncio.to_thread(approved_source, source, job, jobs.accept_any_recording)
         plan = work / "plan.json"
         save_json(plan, scenario)
         await script(
@@ -471,7 +473,10 @@ async def serve() -> None:
     try:
         await check_schema_version(engine)
         jobs = JobService(
-            create_sessions(engine), settings.recording.upload_dir, artifact_dir
+            create_sessions(engine),
+            settings.recording.upload_dir,
+            artifact_dir,
+            settings.pilot_accept_any_recording,
         )
         delay = RETRY_DELAY
         while True:

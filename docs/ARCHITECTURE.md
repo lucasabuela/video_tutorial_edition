@@ -88,7 +88,8 @@ flowchart TB
 
 ## Implemented local Terra pilot
 
-The pilot runs only on the approved blurred 7-Zip recording. It keeps the
+The pilot runs on the approved blurred 7-Zip recording, or on any uploaded
+recording when `TUTOGEN_PILOT_ACCEPT_ANY_RECORDING` is set (decision 0013). It keeps the
 component boundaries above and adds a worker that invokes offline editing
 containers. The app polls FastAPI for the persisted state and tool trace.
 See the [Excalidraw diagram](architecture.excalidraw).

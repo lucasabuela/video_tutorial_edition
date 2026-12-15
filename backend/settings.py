@@ -23,6 +23,16 @@ def allowed_origins_from_env(env: Mapping[str, str] = os.environ) -> tuple[str, 
     return tuple(origin.strip() for origin in origins.split(",") if origin.strip())
 
 
+def flag_from_env(name: str, env: Mapping[str, str] = os.environ) -> bool:
+    """`bool("false")` is true: only these spellings are accepted."""
+    value = env.get(name, "").strip().lower()
+    if value in {"", "0", "false", "no"}:
+        return False
+    if value in {"1", "true", "yes"}:
+        return True
+    raise ValueError(f"invalid value for {name}")
+
+
 @dataclass(frozen=True)
 class RecordingConfig:
     """Each field can be set with `TUTOGEN_<FIELD>`, e.g. `TUTOGEN_UPLOAD_DIR`."""
@@ -60,10 +70,15 @@ class RecordingConfig:
 class Settings:
     recording: RecordingConfig
     artifact_dir: Path
+    # Off: only the blurred 7-Zip demonstration (see backend/pilot_fixture.py).
+    pilot_accept_any_recording: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
         return cls(
             recording=RecordingConfig.from_env(env),
             artifact_dir=Path(env.get("TUTOGEN_ARTIFACT_DIR", DATA_DIR / "artifacts")),
+            pilot_accept_any_recording=flag_from_env(
+                "TUTOGEN_PILOT_ACCEPT_ANY_RECORDING", env
+            ),
         )

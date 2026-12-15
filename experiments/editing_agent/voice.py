@@ -176,6 +176,22 @@ def record(
     event("voice", "Voice accepted", model_calls=speller.calls)
 
 
+def video_size(video: Path) -> tuple[int, int]:
+    """Width and height of the first video stream, as the brief must state them."""
+    size = subprocess.run(
+        [
+            *("ffprobe", "-v", "error", "-select_streams", "v:0"),
+            *("-show_entries", "stream=width,height", "-of", "csv=p=0:s=x"),
+            str(video),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    width, height = map(int, size.strip().split("x"))
+    return width, height
+
+
 def build(plan: dict[str, Any], output: Path, video: Path, mascot: bool) -> None:
     """Cut, pace and join the steps. The voice decides the length of each one."""
     inputs = ["-i", str(video)]
@@ -190,6 +206,8 @@ def build(plan: dict[str, Any], output: Path, video: Path, mascot: bool) -> None
         inputs += ["-i", str(output / f"{i}.wav")]
         filters.append(
             f"[0:v]trim={step['start']}:{step['end']},"
+            # libx264 in yuv420p needs even dimensions; any recording may be odd.
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,"
             f"setpts=(PTS-STARTPTS)/{speed:.5f},fps=30,"
             # The voice explains first, on the still first frame; then it moves.
             f"tpad=start_mode=clone:start_duration={hold:.4f}:"
@@ -221,6 +239,7 @@ def build(plan: dict[str, Any], output: Path, video: Path, mascot: bool) -> None
         ],
         check=True,
     )
+    width, height = video_size(base)
     titles = "titles-mascot.md" if mascot else "titles-plain.md"
     if mascot:
         shutil.copy(HERE / "assets/mascot.png", output)
@@ -230,6 +249,8 @@ def build(plan: dict[str, Any], output: Path, video: Path, mascot: bool) -> None
         .format(
             titles=(HERE / "prompts" / titles).read_text().strip(),
             title=plan["title"],
+            width=width,
+            height=height,
             duration=media_duration(base),
             steps="\n".join(lines),
         )

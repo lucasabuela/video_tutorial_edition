@@ -2,7 +2,9 @@
 
 import json
 import shlex
+import subprocess
 import sys
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -13,10 +15,10 @@ from backend.services.job_service import ToolCall
 from backend.worker.pilot import progress, rejected_step
 
 sys.path.insert(0, str(Path(__file__).parent))
-from plan import validate_plan
+from plan import overview_times, validate_plan
 from sandbox import Sandbox, daemon_path
 from trial import ARISTOTE_MODEL, ToolTrace, add_usage, make_client, save_usage
-from voice import VoiceRejected, record
+from voice import VoiceRejected, record, video_size
 
 SENTENCE = "Cliquez sur le bouton Close."
 
@@ -363,3 +365,25 @@ def test_qwen_scale_follows_the_base_video(tmp_path, height):
         check=True,
     )
     assert f"y * {height / 1000}" in qwen_hint(base)
+
+
+@pytest.mark.parametrize("duration", [20.0, 54.07, 150.0, 299.0])
+def test_overview_covers_the_whole_recording(duration):
+    times = overview_times(duration, 50)
+    assert len(times) <= 50 and times[0] == 0
+    # Not in the last second, where the picture may already have ended.
+    assert 1 <= duration - times[-1] <= max(3, duration / 50) + 1
+    assert all(b - a >= 3 for a, b in pairwise(times))
+
+
+def test_video_size_is_measured(tmp_path):
+    video = tmp_path / "odd.mp4"
+    subprocess.run(
+        [
+            *("ffmpeg", "-v", "error", "-f", "lavfi", "-i"),
+            *("color=size=1919x1081:duration=0.2", "-c:v", "libx264"),
+            *("-pix_fmt", "yuv444p", str(video)),
+        ],
+        check=True,
+    )
+    assert video_size(video) == (1919, 1081)

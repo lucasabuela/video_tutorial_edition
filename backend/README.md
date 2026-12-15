@@ -102,7 +102,7 @@ The [`Dockerfile`](../Dockerfile) builds the API image. In development, the `bac
 - The image does not include `backend/.env`. Videos are written to `data/` on the host, the same directory as an API run with uv: **never run both at once.**
 - **There is no authentication yet.** Keep `127.0.0.1` in the port settings: without it, other machines may be able to reach the API.
 
-## Local 7-Zip pilot
+## Local pilot
 
 Set `OPENAI_API_KEY` in the repository-root `.env`, then start the stack:
 
@@ -114,3 +114,11 @@ Upload `data/runs/7zip/source.mp4` at <http://localhost:5173>. Follow runs with
 `docker compose logs -f worker`. The worker uses the local Docker socket to
 start offline editing containers. Set `TUTOGEN_DOCKER_SOCKET` if Docker Desktop
 does not expose `/var/run/docker.sock`.
+
+By default, the pilot accepts only that blurred 7-Zip recording. To try other
+recordings, set `TUTOGEN_PILOT_ACCEPT_ANY_RECORDING=true` in `backend/.env`,
+then restart the API and the worker (`docker compose restart backend worker`).
+Their frames and narration go to OpenAI: upload only recordings whose authors
+agreed to it, and never set it on a shared instance. Their original sound is
+replaced by the synthetic voice. See
+[decision 0013](../docs/decisions/0013-pilot-test-recordings.md).

@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from backend.database.engine import Sessions
 from backend.database.models import JobRow, ProjectRow, RecordingRow
-from backend.pilot_fixture import APPROVED_SHA256
+from backend.pilot_fixture import pilot_accepts
 
 
 class JobRejected(Exception):
@@ -61,24 +61,31 @@ def _view(row: JobRow) -> dict[str, Any]:
 
 class JobService:
     def __init__(
-        self, sessions: Sessions, upload_dir: Path, artifact_dir: Path
+        self,
+        sessions: Sessions,
+        upload_dir: Path,
+        artifact_dir: Path,
+        accept_any_recording: bool = False,
     ) -> None:
         self._sessions = sessions
         self.upload_dir = upload_dir.resolve()
         self.artifact_dir = artifact_dir.resolve()
+        self.accept_any_recording = accept_any_recording
 
     async def source_video_path(self, project_id: UUID) -> Path:
-        # Browser seeking uses this endpoint; only the approved pilot file is served.
+        # Browser seeking uses this endpoint; only recordings the pilot accepts are
+        # served.
         async with self._sessions() as session:
-            recording_id = await session.scalar(
-                select(RecordingRow.id)
-                .join(ProjectRow, ProjectRow.recording_id == RecordingRow.id)
-                .where(
-                    ProjectRow.id == project_id, RecordingRow.sha256 == APPROVED_SHA256
+            row = (
+                await session.execute(
+                    select(RecordingRow.id, RecordingRow.sha256)
+                    .join(ProjectRow, ProjectRow.recording_id == RecordingRow.id)
+                    .where(ProjectRow.id == project_id)
                 )
-            )
-        if recording_id is None:
+            ).first()
+        if row is None or not pilot_accepts(row.sha256, self.accept_any_recording):
             raise JobRejected("video_not_found", 404)
+        recording_id = row.id
         path = await asyncio.to_thread(
             (self.upload_dir / f"{recording_id}.mp4").resolve
         )

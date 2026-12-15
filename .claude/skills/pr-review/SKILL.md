@@ -21,7 +21,12 @@ the previous branch of the stack, not `main`: review only this PR's own commits.
 
 Create one read-only checkout for the checkers:
 `git worktree add --detach "$SCRATCH/pr-<n>-<short sha>" <headRefOid>`, where `$SCRATCH` is
-the session's scratchpad directory. Remove it at the end (`git worktree remove`).
+the session's scratchpad directory.
+
+If the PR is part of a stack (another open PR has this PR's head branch as its base), find
+the top of the stack by following `gh pr list --base <head branch>` up, and create a second
+checkout at its head: `$SCRATCH/stack-top-<short sha>`. Reviewers of a stack often describe
+code that only lands in a later PR. Remove every checkout at the end (`git worktree remove`).
 
 ## 2. Choose the axes
 
@@ -67,11 +72,16 @@ gh api "repos/{owner}/{repo}/pulls/<n>/reviews"
 ```
 
 Skip replies (`in_reply_to_id`) and comments that ask a question rather than claim a defect:
-list those for the user to answer. Start one `review-checker` per finding, all in the same
-message, with the finding and the path of the checkout of step 1.
+list those for the user to answer. A long comment that makes several independent claims
+(one per decision file, for example) is split into one check per claim. Start one
+`review-checker` per finding, all in the same message, with the finding, the path of the
+checkout of step 1 and, for a stack, the path of the stack-top checkout. Do not pass `model`:
+the agent file sets it.
 
-Re-read yourself, in the code, every UNSURE and PARTIAL, and every case where the checker
-contradicts the reviewer. Give your own verdict and say it is yours.
+Re-read yourself, in the code, every UNSURE and PARTIAL, every case where the checker
+contradicts the reviewer, and every "does not exist" (grep the whole checkout and the stack
+top). Give your own verdict and say it is yours. A claim true only in a later PR of the stack
+is reported as "valid in #<m>", not as wrong.
 
 ## 5. Find the author of each valid finding
 

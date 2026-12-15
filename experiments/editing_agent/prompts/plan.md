@@ -22,7 +22,7 @@ Look at the frames you need with `view_frames`, especially just before and after
 
 ## Zoom
 
-- `zoom`: what to enlarge during the step, named as on screen, when the viewer must read or find something small. Leave it empty when the whole screen is useful. Another agent will do it: never give coordinates.
+- `zoom`: what to enlarge during the step, named as on screen, only when the viewer could not read it or find it at full screen. Leave it empty otherwise, and in most steps: a camera that never rests tires the viewer. Another agent will do it: never give coordinates.
 
 ## Introduction and conclusion, in French
 

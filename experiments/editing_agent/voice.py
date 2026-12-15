@@ -44,8 +44,11 @@ IMAGE = "tutogen-editing-voice"
 TRANSCRIBER = "gpt-4o-transcribe"
 MAX_SPELLINGS = 3  # the plan's, then two by the model
 MIN_SIMILARITY = 0.75  # lower: words are missing; names are always misheard a little
-LEAD, TAIL = 0.3, 0.4  # seconds of silence around the voice of a step
-MAX_SPEED, MIN_SPEED = 1.5, 0.75  # beyond, the picture is held instead
+# Seconds of silence around the voice of a step. The tail lets the viewer see the
+# result of an action before the next one: 0.3 and 0.4 s felt rushed.
+LEAD, TAIL = 0.6, 1.0
+# Beyond, the picture is held instead. A visible speed-up looked hurried, hence 1.15.
+MAX_SPEED, MIN_SPEED = 1.15, 0.75
 
 
 class VoiceRejected(Exception):

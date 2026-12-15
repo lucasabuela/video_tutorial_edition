@@ -361,20 +361,39 @@ def test_review_frames_shrink_to_the_budget_left():
     assert review_times(steps, 10, 0) == []
 
 
-def test_worker_waits_longer_than_the_trial_can_run():
+@pytest.mark.parametrize("model", ["gpt-6.1-terra", ARISTOTE_MODEL])
+def test_worker_waits_longer_than_the_trial_can_run(model):
     """The worker must let trial.py stop itself and write its results."""
     import trial
 
     from backend.worker import pilot
 
-    slow = pilot.MODEL == trial.ARISTOTE_MODEL
+    slow = model == trial.ARISTOTE_MODEL
     limit = trial.SLOW_MAX_SECONDS if slow else trial.MAX_SECONDS
     call = trial.SLOW_CALL_SECONDS if slow else trial.CALL_SECONDS
     render = trial.RENDER_SECONDS
     # The time limit is checked before each call: one call and the final render can
     # still start just before it.
-    timeout = pilot.OVERLAYS_TIMEOUT
+    timeout = pilot.OVERLAYS_TIMEOUTS[model]
     assert timeout > limit + call + render
+
+
+@pytest.mark.parametrize(
+    ("keys", "expected"),
+    [
+        ({"OPENAI_API_KEY": "a", "ARISTOTE_API_KEY": "b"}, "gpt-6.1-terra"),
+        ({"ARISTOTE_API_KEY": "b"}, ARISTOTE_MODEL),
+        ({}, ARISTOTE_MODEL),
+    ],
+)
+def test_pilot_prefers_openai(keys, expected):
+    from backend.worker import pilot
+
+    with (
+        patch("backend.worker.pilot.dotenv_values", return_value={}),
+        patch.dict("os.environ", keys, clear=True),
+    ):
+        assert pilot.pilot_model() == expected
 
 
 @pytest.mark.parametrize("height", [696, 814])

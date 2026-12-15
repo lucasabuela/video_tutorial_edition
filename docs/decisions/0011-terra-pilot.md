@@ -64,6 +64,11 @@ still passes (0.86): misheard names make a stricter threshold unusable.
   correctly in about 2 s, but has not been measured on our synthetic voice: the
   0.75 threshold was set for `gpt-4o-transcribe`. Aristote serves no speech model
   to our key.
+- Likewise, without `OPENAI_API_KEY`, the pilot uses `qwen-3.8-27b` through
+  Aristote (`ARISTOTE_API_KEY`) instead of Terra, added on 2026-12-15. The worker
+  then waits 130 minutes for the editing step instead of 55, as `trial.py` allows
+  slower models more time. GLM 5.3 on Aristote cannot replace it: it refuses
+  images.
 - **OpenAI will shut down `gpt-4o-transcribe` on 2027-02-26.** Its replacement,
   `gpt-transcribe`, must not be adopted without repeating this comparison.
 

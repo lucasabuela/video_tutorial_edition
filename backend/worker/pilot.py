@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from dotenv import dotenv_values
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
@@ -27,12 +28,15 @@ ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENT = ROOT / "experiments" / "editing_agent"
 DEMO = ROOT / "data" / "runs" / "7zip"
 SOURCE = DEMO / "source.mp4"
-MODEL = "gpt-6.1-terra"
+OPENAI_MODEL = "gpt-6.1-terra"
+ARISTOTE_MODEL = "qwen-3.8-27b"  # the fallback, without an OpenAI key
 STAGE_TIMEOUT = 15 * 60
-# trial.py checks its own 1800 s limit before each model call, so one call (300 s) and
-# the final render (900 s) can still follow it. The worker waits longer, so that
-# trial.py stops itself and writes its history and costs (test_pipeline.py checks it).
-OVERLAYS_TIMEOUT = 55 * 60
+# trial.py checks its own limit before each model call (1800 s, or 5400 s with
+# Aristote), so one call (300 s, or 1200 s) and the final render (900 s) can still
+# follow it. The worker waits longer, so that trial.py stops itself and writes its
+# history and costs (test_pipeline.py checks it).
+OVERLAYS_TIMEOUTS = {OPENAI_MODEL: 55 * 60, ARISTOTE_MODEL: 130 * 60}
+MAX_OVERLAYS_TIMEOUT = max(OVERLAYS_TIMEOUTS.values())
 HEARTBEAT_INTERVAL = 15
 # Failed heartbeats tolerated in a row: 2 minutes, well under the 5 minutes after which
 # `recover_stale` takes the job back.
@@ -179,7 +183,7 @@ def parse_tool(event: dict[str, Any], stage: str) -> ToolCall | None:
         return None
     if state == "running":
         elapsed = None
-    elif type(elapsed) is not int or not 0 <= elapsed <= OVERLAYS_TIMEOUT * 1000:
+    elif type(elapsed) is not int or not 0 <= elapsed <= MAX_OVERLAYS_TIMEOUT * 1000:
         return None
     return ToolCall(f"{stage}:{call_id}", tool, state, elapsed)
 
@@ -229,9 +233,7 @@ async def script(
 ) -> None:
     await jobs.milestone(job, stage, f"stage:{stage}")
     env = {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {"TUTOGEN_DATABASE_URL", "ARISTOTE_API_KEY"}
+        key: value for key, value in os.environ.items() if key != "TUTOGEN_DATABASE_URL"
     }
     env["TUTOGEN_SANDBOX_LABEL"] = attempt
     process = await asyncio.create_subprocess_exec(
@@ -285,6 +287,12 @@ async def script(
             await remove_sandboxes(attempt)
 
 
+def pilot_model() -> str:
+    """OpenAI's model if OPENAI_API_KEY is set, otherwise Aristote's."""
+    settings = {**dotenv_values(ROOT / ".env"), **os.environ}
+    return OPENAI_MODEL if settings.get("OPENAI_API_KEY") else ARISTOTE_MODEL
+
+
 def model_cost(paths: list[Path]) -> float | None:
     amounts: list[float] = []
     for path in paths:
@@ -301,7 +309,8 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
     attempt = uuid4().hex
     work = artifact_dir / str(job.id) / attempt
     work.mkdir(parents=True)
-    model = ("--model", MODEL)
+    model_name = pilot_model()
+    model = ("--model", model_name)
     if job.kind == "plan":
         source = work / "source.mp4"
         await asyncio.to_thread(approved_source, source, job.source_sha256)
@@ -388,7 +397,7 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
         *options,
         "--output",
         str(render_dir),
-        time_limit=OVERLAYS_TIMEOUT,
+        time_limit=OVERLAYS_TIMEOUTS[model_name],
     )
     if read_json(render_dir / "result.json").get("outcome") != "accepted":
         raise PilotError("render_rejected")

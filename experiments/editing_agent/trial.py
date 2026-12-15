@@ -338,6 +338,25 @@ def summary(report: bytes) -> str:
     return "\n".join(found[:8]) or json.dumps(data)[:3000]
 
 
+def qwen_hint(base: Path | None) -> str:
+    """Tells Qwen how to turn its 0-1000 positions into pixels of the base video."""
+    if base is None:
+        width, height = 1280, 696  # the POC recording, cut by build_base
+    else:
+        result = subprocess.run(
+            [
+                *("ffprobe", "-v", "error", "-select_streams", "v:0"),
+                *("-show_entries", "stream=width,height", "-of", "csv=p=0:s=x"),
+                str(base),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        width, height = map(int, result.stdout.strip().split("x"))
+    return QWEN_HINT.format(x=width / 1000, y=height / 1000)
+
+
 def media_duration(path: Path) -> float:
     result = subprocess.run(
         [
@@ -410,9 +429,7 @@ def run(
 ) -> dict[str, Any]:
     """The agent loop. Always returns the measures, whatever happens."""
     prompt = system_prompt(trial.variant) + (
-        QWEN_HINT.format(x=1.28, y=0.814 if project else 0.696)
-        if "qwen" in model
-        else ""
+        qwen_hint(project / "base.mp4" if project else None) if "qwen" in model else ""
     )
     max_seconds = SLOW_MAX_SECONDS if slow else MAX_SECONDS
     call_seconds = SLOW_CALL_SECONDS if slow else CALL_SECONDS

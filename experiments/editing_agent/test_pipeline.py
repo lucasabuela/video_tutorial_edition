@@ -287,3 +287,20 @@ def test_worker_waits_longer_than_the_trial_can_run():
     # still start just before it.
     timeout = pilot.OVERLAYS_TIMEOUT
     assert timeout > limit + call + render
+
+
+@pytest.mark.parametrize("height", [696, 814])
+def test_qwen_scale_follows_the_base_video(tmp_path, height):
+    import subprocess
+
+    from trial import qwen_hint
+
+    base = tmp_path / "base.mp4"
+    subprocess.run(
+        [
+            *("ffmpeg", "-v", "error", "-f", "lavfi"),
+            *("-i", f"color=size=1280x{height}:duration=0.1", str(base)),
+        ],
+        check=True,
+    )
+    assert f"y * {height / 1000}" in qwen_hint(base)

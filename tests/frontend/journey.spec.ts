@@ -196,6 +196,45 @@ test("asks to rewrite the sentence that the voice cannot say", async ({
   expect(api.posted).toEqual([]);
 });
 
+test("corrects the introduction that the voice cannot say", async ({
+  page,
+}, testInfo) => {
+  const scenario = {
+    ...SCENARIO,
+    intro: said("Dans ce tutoriel, vous allez installer 7-Zip."),
+    outro: said("Vous savez maintenant installer 7-Zip."),
+  };
+  const api = await mockProject(page, testInfo.outputPath("source.mp4"), [
+    {
+      ...voiceRun(),
+      scenario,
+      status: "failed",
+      stage: "failed",
+      error: "voice_intro_rejected",
+    },
+    { ...planRun(), scenario },
+  ]);
+  await openProject(page);
+  await expect(
+    page.getByText(/La voix prononce mal la phrase d’introduction/).first(),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Corriger le scénario" }).click();
+
+  const approve = page.getByRole("button", { name: "Approuver et monter" });
+  const intro = page.getByRole("textbox", { name: "Introduction : voix off" });
+  await intro.fill("Installez Sept Zip.");
+  await expect(page.getByText(/voix off de l’introduction/)).toBeVisible();
+  await expect(approve).toBeDisabled();
+  await intro.fill("Dans ce tutoriel, vous allez installer Sept Zip.");
+  await page.getByRole("textbox", { name: "Titre de la vidéo" }).fill("Installer 7-Zip vite");
+  await approve.click();
+  await expect.poll(() => api.posted.length).toBe(1);
+  const sent = api.posted[0].scenario as Record<string, Record<string, unknown>>;
+  expect(sent.title).toBe("Installer 7-Zip vite");
+  expect(sent.intro.spoken).toBe("Dans ce tutoriel, vous allez installer Sept Zip.");
+  expect(sent.outro).toEqual(scenario.outro);
+});
+
 test("explains a failure and retries the same edit", async ({ page }, testInfo) => {
   const failed = { ...voiceRun(), status: "failed", error: "voice_timed_out" };
   const api = await mockProject(page, testInfo.outputPath("source.mp4"), [

@@ -187,13 +187,16 @@ def parse_tool(event: dict[str, Any], stage: str) -> ToolCall | None:
 
 
 def rejected_step(line: str, steps: int) -> str | None:
-    """Return the code of a step that the voice could not say."""
+    """Return the code of a step, the intro or the conclusion that the voice could
+    not say."""
     if not line.startswith('TUTOGEN_EVENT {"stage": "voice", '):
         return None
     try:
         message = json.loads(line.removeprefix("TUTOGEN_EVENT ")).get("message")
     except ValueError:
         return None
+    if message in ("Rejected intro", "Rejected outro"):
+        return f"voice_{str(message).removeprefix('Rejected ')}_rejected"
     match = re.fullmatch(r"Rejected step ([1-9][0-9]?)", str(message))
     return (
         f"voice_step_{match[1]}_rejected" if match and int(match[1]) <= steps else None

@@ -62,6 +62,7 @@ def test_queue_leases_and_artifact_versions(database: Engine, tmp_path: Path) ->
             assert (artifact / "plan.json").is_file()
             for error, saved in (
                 ("voice_step_6_rejected", "voice_step_6_rejected"),
+                ("voice_intro_rejected", "voice_intro_rejected"),
                 ("voice_step_6_rejected: secret", "generation_failed"),
             ):
                 await service.enqueue(project_id, "edit", claim.id, {"steps": []}, None)

@@ -311,6 +311,8 @@ class JobService:
                 "model_proxy_failed",
                 "model_connection_timed_out",
                 "model_connection_closed",
+                "voice_intro_rejected",
+                "voice_outro_rejected",
             }
             or re.fullmatch(r"voice_step_[1-9][0-9]?_rejected", error)
             else "generation_failed"

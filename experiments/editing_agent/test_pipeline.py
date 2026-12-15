@@ -232,9 +232,16 @@ class FakeVoice:
         message = SimpleNamespace(content=self.spelling)
         return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=None)
 
-    def record(self, output):
+    def record(self, output, plan=None):
         with patch("voice.Sandbox", return_value=self):
-            record(valid_plan(), output, self, self, output / "v.mp4", "gpt-6.1-terra")
+            record(
+                plan or valid_plan(),
+                output,
+                self,
+                self,
+                output / "v.mp4",
+                "gpt-6.1-terra",
+            )
 
 
 def test_voice_needs_no_model_when_it_is_heard_correctly(tmp_path, capsys):
@@ -413,6 +420,25 @@ def test_intro_and_conclusion_are_optional_but_checked():
     plan = plan_with_cards()
     plan["outro"]["spoken"] = "Vous savez " * 20
     assert "more than 160 characters" in validate_plan(plan, 2, [])[0]
+
+
+def test_voice_says_the_intro_and_the_conclusion(tmp_path, capsys):
+    voice = FakeVoice(SENTENCE, INTRO, OUTRO)
+    voice.record(tmp_path, plan_with_cards())
+    assert voice.said == [SENTENCE, INTRO, OUTRO]
+    assert (tmp_path / "intro.wav").is_file() and (tmp_path / "outro.wav").is_file()
+    assert "Verified intro" in capsys.readouterr().out
+
+
+def test_a_badly_said_intro_is_named(tmp_path):
+    voice = FakeVoice(SENTENCE, "Kruz", "Krach", "Kruz", spelling="")
+    with pytest.raises(VoiceRejected, match=r"^intro is not said clearly$") as error:
+        voice.record(tmp_path, plan_with_cards())
+    assert error.value.step == "intro"
+    line = 'TUTOGEN_EVENT {"stage": "voice", "message": "Rejected %s"}'
+    assert rejected_step(line % "intro", 1) == "voice_intro_rejected"
+    assert rejected_step(line % "outro", 1) == "voice_outro_rejected"
+    assert rejected_step(line % "end", 1) is None
 
 
 def tone(path, seconds):

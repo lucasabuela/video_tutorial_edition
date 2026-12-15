@@ -39,13 +39,18 @@ export function eventLabel(message: string): string {
   return tools[message.replace(/^tool:/, "")] ?? "Mise à jour";
 }
 
-/** The step that the voice could not say, or null for any other error. */
+/** The step, "intro" or "outro" that the voice could not say, or null otherwise. */
 export function rejectedStep(code: string | null): string | null {
-  return code?.match(/^voice_step_(\d+)_rejected$/)?.[1] ?? null;
+  const match = code?.match(/^voice_(?:step_(\d+)|(intro|outro))_rejected$/);
+  return match?.[1] ?? match?.[2] ?? null;
 }
 
 export function failureLabel(code: string | null): string {
   const step = rejectedStep(code);
+  if (step === "intro")
+    return "La voix prononce mal la phrase d’introduction. Reformulez sa voix off.";
+  if (step === "outro")
+    return "La voix prononce mal la phrase de conclusion. Reformulez sa voix off.";
   if (step) return `La voix prononce mal la phrase ${step}. Reformulez sa voix off.`;
   const labels: Record<string, string> = {
     unsupported_pilot_recording:

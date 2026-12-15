@@ -4,6 +4,7 @@ description: Checks whether ONE review comment or finding is valid against the c
 tools: Read, Grep, Glob
 disallowedTools: Agent, Bash, Edit, Write, NotebookEdit
 model: haiku
+effort: high
 maxTurns: 25
 color: yellow
 ---

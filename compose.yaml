@@ -115,6 +115,7 @@ services:
     restart: unless-stopped
     environment:
       <<: *database-env
+      HF_TOKEN: ${HF_TOKEN:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       # The daemon resolves sandbox bind mounts on the host, not in this container.

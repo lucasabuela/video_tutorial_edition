@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from plan import validate_plan
 from sandbox import Sandbox, daemon_path
 from trial import ARISTOTE_MODEL, ToolTrace, add_usage, make_client, save_usage
-from voice import VoiceRejected, record
+from voice import HuggingFaceTranscriber, VoiceRejected, make_transcriber, record
 
 SENTENCE = "Cliquez sur le bouton Close."
 
@@ -51,6 +51,35 @@ def test_external_plan_validation():
         plan = valid_plan()
         plan["steps"][0]["start"] = value
         assert validate_plan(plan, 2, [])
+
+
+@pytest.mark.parametrize(
+    ("keys", "expected"),
+    [
+        ({"OPENAI_API_KEY": "a", "HF_TOKEN": "b"}, "openai"),
+        ({"OPENAI_API_KEY": "a"}, "openai"),
+        ({"HF_TOKEN": "b"}, "huggingface"),
+    ],
+)
+def test_transcriber_prefers_openai(keys, expected):
+    with (
+        patch("voice.dotenv_values", return_value={}),
+        patch("trial.dotenv_values", return_value={}),
+        patch.dict("os.environ", keys, clear=True),
+    ):
+        transcriber = make_transcriber()
+    assert isinstance(transcriber, HuggingFaceTranscriber) == (
+        expected == "huggingface"
+    )
+
+
+def test_transcriber_needs_a_key():
+    with (
+        patch("voice.dotenv_values", return_value={}),
+        patch.dict("os.environ", {}, clear=True),
+        pytest.raises(SystemExit, match="OPENAI_API_KEY or HF_TOKEN"),
+    ):
+        make_transcriber()
 
 
 def test_provider_selection():

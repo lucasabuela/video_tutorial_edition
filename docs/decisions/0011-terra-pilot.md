@@ -58,6 +58,12 @@ still passes (0.86): misheard names make a stricter threshold unusable.
 - Sentences of 3 words or fewer were garbled, whatever their spelling; those of 6
   words or more were not. `spoken` therefore needs at least 5 words.
 - The synthetic voice is sent to OpenAI, which already receives its text.
+- Without `OPENAI_API_KEY`, `openai/whisper-large-v3` through Hugging Face's
+  Inference Providers (`HF_TOKEN`, prepaid credit) is used instead, added on
+  2026-12-15 for a developer without an OpenAI key. It transcribed French speech
+  correctly in about 2 s, but has not been measured on our synthetic voice: the
+  0.75 threshold was set for `gpt-4o-transcribe`. Aristote serves no speech model
+  to our key.
 - **OpenAI will shut down `gpt-4o-transcribe` on 2027-02-26.** Its replacement,
   `gpt-transcribe`, must not be adopted without repeating this comparison.
 

@@ -111,6 +111,8 @@ services:
       context: .
       target: worker
     init: true
+    # Restarts after a crash, such as a bug or a long database outage.
+    restart: unless-stopped
     environment:
       <<: *database-env
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

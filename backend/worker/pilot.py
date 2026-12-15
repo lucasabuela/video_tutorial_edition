@@ -14,6 +14,9 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
 from backend.database.engine import create_engine, create_sessions, database_url
 from backend.database.schema_version import check_schema_version
 from backend.pilot_fixture import APPROVED_SHA256
@@ -27,6 +30,11 @@ SOURCE = DEMO / "source.mp4"
 MODEL = "gpt-6.1-terra"
 STAGE_TIMEOUT = 15 * 60
 HEARTBEAT_INTERVAL = 15
+# Failed heartbeats tolerated in a row: 2 minutes, well under the 5 minutes after which
+# `recover_stale` takes the job back.
+HEARTBEAT_FAILURES = 8
+RETRY_DELAY = 1  # seconds before retrying an unreachable database, doubled each time
+MAX_RETRY_DELAY = 60
 DOCKER_LABEL = "tutogen.job"
 PROGRESS_STAGES = {"planning", "voice", "cuts", "overlays", "rendering"}
 TOOLS = {
@@ -372,10 +380,29 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
     await jobs.succeed(job, scenario, render_dir, estimated_dollars=model_cost(costs))
 
 
+def database_unavailable(error: BaseException) -> bool:
+    """Separates a database that cannot be reached for now from a bug."""
+    # `OSError` includes the `TimeoutError` raised by `asyncio.timeout`.
+    return isinstance(
+        error, (OperationalError, InterfaceError, PoolTimeoutError, OSError)
+    ) or (isinstance(error, DBAPIError) and error.connection_invalidated)
+
+
 async def keep_lease(jobs: JobService, job: ClaimedJob) -> None:
+    failures = 0
     while True:
         await asyncio.sleep(HEARTBEAT_INTERVAL)
-        await jobs.heartbeat(job)
+        try:
+            await jobs.heartbeat(job)
+        except Exception as error:
+            if not database_unavailable(error) or failures == HEARTBEAT_FAILURES:
+                raise
+            failures += 1
+            logger.warning(
+                "Pilot job %s: heartbeat failed (%s)", job.id, type(error).__name__
+            )
+        else:
+            failures = 0
 
 
 async def run_claim(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None:
@@ -426,13 +453,29 @@ async def serve() -> None:
         jobs = JobService(
             create_sessions(engine), settings.recording.upload_dir, artifact_dir
         )
+        delay = RETRY_DELAY
         while True:
-            await jobs.recover_stale()
-            job = await jobs.claim_next()
+            try:
+                await jobs.recover_stale()
+                job = await jobs.claim_next()
+                if job is not None:
+                    # A job whose failure cannot be saved stays `running` until
+                    # `recover_stale` takes it back.
+                    await run_claim(jobs, job, artifact_dir)
+            except Exception as error:
+                if not database_unavailable(error):
+                    raise
+                logger.warning(
+                    "Database unavailable (%s), retrying in %s s",
+                    type(error).__name__,
+                    delay,
+                )
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, MAX_RETRY_DELAY)
+                continue
+            delay = RETRY_DELAY
             if job is None:
                 await asyncio.sleep(2)
-            else:
-                await run_claim(jobs, job, artifact_dir)
     finally:
         await engine.dispose()
 

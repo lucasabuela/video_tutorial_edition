@@ -85,3 +85,31 @@ flowchart TB
     class scenario data
     class prep,preview,final,rules system
 ```
+
+## Implemented local Terra pilot
+
+The pilot runs only on the approved blurred 7-Zip recording. It keeps the
+component boundaries above and adds a worker that invokes offline editing
+containers. The app polls FastAPI for the persisted state and tool trace.
+See the [Excalidraw diagram](architecture.excalidraw).
+
+```mermaid
+flowchart LR
+    ui["React"]
+    api["FastAPI"]
+    db[("PostgreSQL · jobs and tool events")]
+    worker["Worker"]
+    model["OpenAI · Terra"]
+    tools["Offline Docker · Pocket TTS, Whisper, HyperFrames"]
+
+    ui <-->|"run status and tool calls"| api
+    api <-->|"enqueue and read"| db
+    worker <-->|"claim and write events"| db
+    worker <-->|"model calls"| model
+    worker <-->|"checked tools"| tools
+```
+
+Compose applies migrations before starting the API and worker. The worker
+starts tool containers through the local Docker socket. For each tool call it
+stores the name, stage, status and elapsed time in the job's event history.
+Tool arguments, command output and credentials stay out of the frontend trace.

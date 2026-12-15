@@ -21,11 +21,10 @@ uv run pre-commit install                 # checks each commit (once per clone)
 
 Choose one of the two ways. **Never run both at once:** they share the upload directory.
 
-**In containers** (PostgreSQL, API and frontend, with automatic reload):
+**In containers** (database, migrations, API, frontend and editing worker):
 
 ```bash
 docker compose up -d --build --wait
-docker compose logs -f backend frontend   # optional: follow the logs
 ```
 
 **On the host:**
@@ -37,6 +36,7 @@ npm --prefix frontend run dev                  # frontend, in a second terminal
 ```
 
 Then open <http://localhost:5173> (not `127.0.0.1`).
+For the full editing pilot, see [the 7-Zip setup](backend/README.md#local-7-zip-pilot).
 
 To stop, run `docker compose stop` (and press `Ctrl+C` in the terminals on the host). The data is kept.
 

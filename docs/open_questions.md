@@ -25,7 +25,7 @@
 ## Accounts and data
 
 - Connection to school accounts.
-- Start of the 14-day retention period, what is deleted (the whole project or only its video) and manual deletion. The school must confirm this period. Previews, final videos, transcripts and agent files can contain the same sensitive data as the recording.
+- Start of the 14-day retention period, what is deleted (the whole project or only its video) and manual deletion. The school must confirm this period. Previews, final videos, transcripts, agent files, voice files, rendered projects and copies of the recording in `artifact_dir` can contain the same sensitive data as the recording (see [0011](decisions/0011-terra-pilot.md)).
 - When a whole project is deleted, how to find its video again if the API stops before deleting it.
 - Owner of the projects created before accounts exist.
 - Backups, data kept by the LLM provider, and a possible move to S3-compatible storage.

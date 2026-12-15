@@ -1,0 +1,26 @@
+#!/opt/tts/bin/python
+"""Say a French text with Pocket TTS: say OUTPUT.wav "text to pronounce"
+
+Prints the duration. The same text always gives the same sound. Works offline.
+"""
+
+import sys
+import wave
+
+if len(sys.argv) != 3 or not sys.argv[2].strip():
+    raise SystemExit('Usage: say OUTPUT.wav "text to pronounce"')
+
+import numpy as np
+import torch
+from pocket_tts import TTSModel
+
+torch.manual_seed(0)
+model = TTSModel.load_model(language="french")
+state = model.get_state_for_audio_prompt("estelle")
+sound = model.generate_audio(state, sys.argv[2]).numpy()
+with wave.open(sys.argv[1], "wb") as output:
+    output.setnchannels(1)
+    output.setsampwidth(2)
+    output.setframerate(model.sample_rate)
+    output.writeframes((np.clip(sound, -1, 1) * 32767).astype("<i2").tobytes())
+print(f"{sys.argv[1]}: {sound.shape[-1] / model.sample_rate:.2f} s")

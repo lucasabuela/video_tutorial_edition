@@ -200,6 +200,21 @@ def frames(video: Path, times: list[float]) -> list[dict[str, Any]]:
     return parts
 
 
+def review_times(
+    steps: list[dict[str, Any]], duration: float, budget: int
+) -> list[float]:
+    """Returns the times of the frames used to review a valid plan.
+
+    Start, middle and end of each step; fewer per step when they do not fit in the
+    `budget` of frames left, and none when it is spent.
+    """
+    bounds = [(s["start"], min(s["end"], duration) - 0.1) for s in steps]
+    for picks in ((0.0, 0.5, 1.0), (0.0, 1.0), (0.5,)):
+        if len(picks) * len(bounds) <= budget:
+            return [start + p * (end - start) for start, end in bounds for p in picks]
+    return [(start + end) / 2 for start, end in bounds][: max(budget, 0)]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("video", type=Path)
@@ -288,26 +303,25 @@ def main() -> None:
                     text = "The frames are in the next message."
                 elif errors := validate_plan(args, duration, still):
                     text = "Rejected:\n- " + "\n- ".join(errors)
-                elif not reviewed:
+                elif not reviewed and (
+                    times := review_times(args["steps"], duration, MAX_FRAMES - sent)
+                ):
                     (options.output / "first-plan.json").write_text(
                         json.dumps(args, ensure_ascii=False, indent=2)
                     )
-                    times = []
-                    for step in args["steps"]:
-                        start, end = step["start"], min(step["end"], duration) - 0.1
-                        times += [start, (start + end) / 2, end]
-                    if sent + len(times) > MAX_FRAMES:
-                        raise ValueError("frame limit reached during review")
                     sent += len(times)
                     images += frames(options.video, times)
                     reviewed = True
                     text = (
-                        "Valid. Now review it: the start, middle and end of each step "
-                        "are in the next message. Is every gesture, name and typed "
-                        "text really visible? Does each step contain its action? Fix "
-                        "what is wrong, then submit again."
+                        "Valid. Now review it: frames of each step (start, middle and "
+                        "end while the frame budget allows) are in the next message. "
+                        "Is every gesture, name and typed text really visible? Does "
+                        "each step contain its action? Fix what is wrong, then submit "
+                        "again."
                     )
                 else:
+                    # Reviewed, or no frame left to review it with: a valid plan is
+                    # accepted rather than rejected until the call limit.
                     plan = json.dumps(args, ensure_ascii=False, indent=2)
                     (options.output / "plan.json").write_text(plan)
                     (options.output / "result.json").write_text(

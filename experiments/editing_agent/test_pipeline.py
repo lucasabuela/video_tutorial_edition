@@ -221,3 +221,53 @@ def test_rejection_needs_a_full_window():
     assert "-ac 0 " in sandbox.commands[1]
     sandbox = FakeVoiceSandbox("Fermer", "Fermer")
     assert Listener(sandbox).check("voice/1.wav", step) == ("Fermer", 0)
+
+
+def test_valid_plan_is_accepted_after_view_frames_spend_the_budget(tmp_path):
+    """50 overview frames, then 6 x 8 viewed frames: the review no longer fits."""
+    import plan
+
+    def reply(name, arguments):
+        call = SimpleNamespace(
+            id=name,
+            function=SimpleNamespace(name=name, arguments=json.dumps(arguments)),
+        )
+        message = SimpleNamespace(
+            tool_calls=[call], model_dump=lambda **_: {"role": "assistant"}
+        )
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+    view = reply("view_frames", {"times": [float(t) for t in range(8)]})
+    submit = reply("submit", valid_plan())
+    replies = iter([view] * 6 + [submit] * (plan.MAX_CALLS - 6))
+
+    def save_usage(output, *_):
+        (output / "plan-result.json").write_text("{}")
+
+    out = tmp_path / "out"
+    with (
+        patch.object(sys, "argv", ["plan.py", "video.mp4", str(out)]),
+        patch("plan.make_client"),
+        patch("plan.call_model", side_effect=lambda *_, **__: next(replies)),
+        patch("plan.add_usage"),
+        patch("plan.check_budget"),
+        patch("plan.save_usage", side_effect=save_usage),
+        patch("plan.event"),
+        patch("plan.subprocess.run", return_value=SimpleNamespace(stdout="200")),
+        patch("plan.still_passages", return_value=[]),
+        patch("plan.frames", return_value=[]),
+        patch("plan.validate_plan", return_value=[]),
+    ):
+        plan.main()
+    assert json.loads((out / "plan.json").read_text())["title"] == "Test"
+
+
+def test_review_frames_shrink_to_the_budget_left():
+    from plan import review_times
+
+    steps = valid_plan()["steps"] * 6
+    assert len(review_times(steps, 10, 100)) == 18
+    assert len(review_times(steps, 10, 17)) == 12
+    assert len(review_times(steps, 10, 7)) == 6
+    assert len(review_times(steps, 10, 4)) == 4
+    assert review_times(steps, 10, 0) == []

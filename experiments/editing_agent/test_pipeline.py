@@ -2,7 +2,9 @@
 
 import json
 import shlex
+import subprocess
 import sys
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -13,10 +15,11 @@ from backend.services.job_service import ToolCall
 from backend.worker.pilot import progress, rejected_step
 
 sys.path.insert(0, str(Path(__file__).parent))
-from plan import validate_plan
+import bookends
+from plan import overview_times, validate_plan
 from sandbox import Sandbox, daemon_path
 from trial import ARISTOTE_MODEL, ToolTrace, add_usage, make_client, save_usage
-from voice import VoiceRejected, record
+from voice import HERE, VoiceRejected, record, title_sizes, video_size
 
 SENTENCE = "Cliquez sur le bouton Close."
 
@@ -156,13 +159,20 @@ def test_tool_trace_redacts_result_and_reports_nonzero_shell_exit(capsys):
     assert finished[2].elapsed_ms is not None
 
 
-def test_terra_guards_preserve_qwen_defaults():
+def test_terra_guards_preserve_qwen_defaults(capsys):
     from trial import check_budget, request_options
+
+    from backend.worker.pilot import model_error
 
     assert request_options(ARISTOTE_MODEL) == {}
     assert request_options("gpt-6.1-terra") == {"max_completion_tokens": 16000}
+    # A $0.18 plan, stopped at its 5th call by the former 300 000 limit.
+    check_budget("gpt-6.1-terra", {"input": 367136, "output": 1611}, [])
     with pytest.raises(RuntimeError, match="observed token"):
-        check_budget("gpt-6.1-terra", {"input": 300000, "output": 0}, [])
+        check_budget("gpt-6.1-terra", {"input": 2000000, "output": 0}, [])
+    # The user is told why, instead of a generic failure.
+    line = capsys.readouterr().out.strip()
+    assert model_error(line) == "model_budget_exceeded"
     with pytest.raises(RuntimeError, match="context estimate"):
         check_budget(
             "gpt-6.1-terra", {"input": 0, "output": 0}, [{"content": "x" * 350000}]
@@ -209,9 +219,9 @@ class FakeVoice:
     def __exit__(self, *_):
         pass
 
-    def bash(self, command):
+    def bash(self, command, timeout=240):
         if command.startswith("say "):
-            self.said.append(shlex.split(command)[2])
+            self.said += shlex.split(command)[2::2]
         return 0, ""
 
     def read(self, path):
@@ -229,9 +239,16 @@ class FakeVoice:
         message = SimpleNamespace(content=self.spelling)
         return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=None)
 
-    def record(self, output):
+    def record(self, output, plan=None):
         with patch("voice.Sandbox", return_value=self):
-            record(valid_plan(), output, self, self, output / "v.mp4", "gpt-6.1-terra")
+            record(
+                plan or valid_plan(),
+                output,
+                self,
+                self,
+                output / "v.mp4",
+                "gpt-6.1-terra",
+            )
 
 
 def test_voice_needs_no_model_when_it_is_heard_correctly(tmp_path, capsys):
@@ -258,7 +275,7 @@ def test_model_spells_a_rejected_sentence_again(tmp_path, capsys):
         if (event := progress(line, 1)) and event[2] and event[2].status != "running"
     ]
     assert [(tool.id, tool.name, tool.status) for tool in tools] == [
-        ("voice:1-1", "say", "succeeded"),
+        ("voice:all-1", "say", "succeeded"),
         ("voice:1-2", "listen", "rejected"),
         ("voice:1-3", "say", "succeeded"),
         ("voice:1-4", "listen", "succeeded"),
@@ -363,3 +380,171 @@ def test_qwen_scale_follows_the_base_video(tmp_path, height):
         check=True,
     )
     assert f"y * {height / 1000}" in qwen_hint(base)
+
+
+@pytest.mark.parametrize("duration", [20.0, 54.07, 150.0, 299.0])
+def test_overview_covers_the_whole_recording(duration):
+    times = overview_times(duration, 50)
+    assert len(times) <= 50 and times[0] == 0
+    # Not in the last second, where the picture may already have ended.
+    assert 1 <= duration - times[-1] <= max(3, duration / 50) + 1
+    assert all(b - a >= 3 for a, b in pairwise(times))
+
+
+def test_video_size_is_measured(tmp_path):
+    video = tmp_path / "odd.mp4"
+    subprocess.run(
+        [
+            *("ffmpeg", "-v", "error", "-f", "lavfi", "-i"),
+            *("color=size=1919x1081:duration=0.2", "-c:v", "libx264"),
+            *("-pix_fmt", "yuv444p", str(video)),
+        ],
+        check=True,
+    )
+    assert video_size(video) == (1919, 1081)
+
+
+INTRO = "Dans ce tutoriel, vous allez installer 7-Zip."
+OUTRO = "Vous savez maintenant installer 7-Zip."
+
+
+def plan_with_cards():
+    plan = valid_plan()
+    plan["intro"] = {"narration": INTRO, "spoken": INTRO}
+    plan["outro"] = {"narration": OUTRO, "spoken": OUTRO}
+    return plan
+
+
+def test_intro_and_conclusion_are_optional_but_checked():
+    assert validate_plan(plan_with_cards(), 2, []) == []
+    plan = plan_with_cards()
+    plan["intro"]["spoken"] = "Installez 7-Zip."
+    assert validate_plan(plan, 2, []) == [
+        "intro: spoken needs at least 5 words, the voice garbles shorter sentences"
+    ]
+    plan["outro"] = {"spoken": OUTRO}
+    assert "outro must have narration and spoken texts" in validate_plan(plan, 2, [])
+    plan = plan_with_cards()
+    plan["outro"]["spoken"] = "Vous savez " * 20
+    assert "more than 160 characters" in validate_plan(plan, 2, [])[0]
+
+
+def test_voice_says_the_intro_and_the_conclusion(tmp_path, capsys):
+    voice = FakeVoice(SENTENCE, INTRO, OUTRO)
+    voice.record(tmp_path, plan_with_cards())
+    assert voice.said == [SENTENCE, INTRO, OUTRO]
+    assert (tmp_path / "intro.wav").is_file() and (tmp_path / "outro.wav").is_file()
+    assert "Verified intro" in capsys.readouterr().out
+
+
+def test_worker_shows_the_intro_voice_calls(tmp_path, capsys):
+    voice = FakeVoice(SENTENCE, "Kruz", INTRO, OUTRO)
+    voice.record(tmp_path, plan_with_cards())
+    tools = [
+        (event[2].id, event[2].name, event[2].status)
+        for line in capsys.readouterr().out.splitlines()
+        if (event := progress(line, 1)) and event[2] and event[2].status != "running"
+    ]
+    assert tools == [
+        ("voice:all-1", "say", "succeeded"),
+        ("voice:1-2", "listen", "succeeded"),
+        ("voice:intro-2", "listen", "rejected"),
+        ("voice:intro-3", "say", "succeeded"),
+        ("voice:intro-4", "listen", "succeeded"),
+        ("voice:outro-2", "listen", "succeeded"),
+    ]
+
+
+def test_a_badly_said_intro_is_named(tmp_path):
+    voice = FakeVoice(SENTENCE, "Kruz", "Krach", "Kruz", spelling="")
+    with pytest.raises(VoiceRejected, match=r"^intro is not said clearly$") as error:
+        voice.record(tmp_path, plan_with_cards())
+    assert error.value.step == "intro"
+    line = 'TUTOGEN_EVENT {"stage": "voice", "message": "Rejected %s"}'
+    assert rejected_step(line % "intro", 1) == "voice_intro_rejected"
+    assert rejected_step(line % "outro", 1) == "voice_outro_rejected"
+    assert rejected_step(line % "end", 1) is None
+
+
+def tone(path, seconds):
+    subprocess.run(
+        [
+            *("ffmpeg", "-v", "error", "-f", "lavfi", "-i"),
+            *(f"sine=duration={seconds}", str(path)),
+        ],
+        check=True,
+    )
+
+
+def test_cards_are_written_from_the_plan_only(tmp_path):
+    plan = plan_with_cards()
+    plan["title"] = "Installer <7-Zip> & le lancer"
+    tone(tmp_path / "intro.wav", 2)
+    tone(tmp_path / "outro.wav", 1)
+    bookends.prepare(plan, tmp_path, 1280, 814)
+    folder = tmp_path / "bookends"
+    timing = json.loads((folder / "bookends.json").read_text())
+    assert timing["seconds"] == {"intro": 4.1, "outro": 4.0}
+    intro = (folder / "intro/index.html").read_text()
+    # Text from the plan cannot become markup.
+    assert 'Installer <span class="nobreak">&lt;7-Zip&gt;</span> &amp; le' in intro
+    assert bookends.shown(INTRO) in intro
+    assert "window.__timelines['main']=tl" in intro
+    for forbidden in ("Date.now", "Math.random", "setTimeout", "http"):
+        assert forbidden not in intro
+    outro = (folder / "outro/index.html").read_text()
+    assert '<li class="item">Action</li>' in outro and OUTRO not in outro
+    assert (folder / "outro/assets/logo.png").is_file()
+    assert (folder / "outro/assets/mascot.png").is_file()
+
+
+def test_no_card_without_intro_or_conclusion(tmp_path):
+    (tmp_path / "bookends").mkdir()
+    bookends.prepare(valid_plan(), tmp_path, 1280, 814)
+    assert not (tmp_path / "bookends").exists()
+    assert bookends.add(tmp_path, "sha256:" + "0" * 64) == []
+
+
+def test_each_part_keeps_its_sound_in_sync():
+    command = bookends.join_command({"intro": 4.1, "outro": 4.0}, 0.9, 20.5, 1280, 814)
+    words = shlex.split(command)
+    inputs = [words[i + 1] for i, word in enumerate(words) if word == "-i"]
+    assert inputs == [
+        "/tmp/intro.mp4",
+        "intro.wav",
+        "assets/base.mp4",
+        "/tmp/outro.mp4",
+        "outro.wav",
+    ]
+    graph = words[words.index("-filter_complex") + 1]
+    assert "[0:v]" in graph and "[1:a]" in graph and "[2:v]" in graph
+    assert "[2:a]" in graph and "[3:v]" in graph and "[4:a]" in graph
+    assert graph.count("adelay=900:all=1") == 2
+    assert "atrim=duration=20.500000" in graph
+    assert graph.endswith("concat=n=3:v=1:a=1[v][a]")
+    assert "+bitexact" in words
+
+
+def test_every_sentence_is_said_in_one_call(tmp_path):
+    """Loading the model costs more than saying a sentence: once per job."""
+    voice = FakeVoice(SENTENCE, INTRO, OUTRO)
+    calls = []
+    bash = voice.bash
+    voice.bash = lambda command, timeout=240: calls.append(command) or bash(command)
+    voice.record(tmp_path, plan_with_cards())
+    says = [command for command in calls if command.startswith("say ")]
+    assert len(says) == 1
+    assert shlex.split(says[0])[1::2] == [
+        "voice/1.wav",
+        "voice/intro.wav",
+        "voice/outro.wav",
+    ]
+
+
+def test_the_mascot_grows_with_the_video():
+    """A Retina recording needs a bigger mascot than 720p, and every size is filled."""
+    small, large = title_sizes(720), title_sizes(1652)
+    assert large["mascot_height"] > 2 * small["mascot_height"]
+    text = (HERE / "prompts/titles-mascot.md").read_text().format(**large)
+    assert f"{large['mascot_height']} px high" in text
+    assert "{" not in text

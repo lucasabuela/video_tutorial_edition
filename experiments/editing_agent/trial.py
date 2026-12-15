@@ -458,6 +458,7 @@ def run(
                 outcome = "time limit reached"
                 break
             if (cost(model, tokens) or 0) > MAX_DOLLARS:
+                event("provider", "budget_exceeded", limit="dollars")
                 outcome = "cost limit reached"
                 break
             check_budget(model, tokens, messages)
@@ -552,7 +553,11 @@ def image_parts(images: list[bytes], room: int) -> list[dict[str, Any]]:
 
 # Conservative pilot guards; observed usage includes repeated conversation input.
 TERRA_MAX_OUTPUT_TOKENS = 16_000
-TERRA_MAX_OBSERVED_TOKENS = 300_000
+# Each call sends the whole conversation again, images included: about 92 000
+# tokens per planning call on a 2-minute recording, mostly cached. 300 000 stopped
+# a $0.18 plan at its 5th call; 2 000 000 lets planning reach its 15 calls, while
+# the editing stage also stops at MAX_DOLLARS.
+TERRA_MAX_OBSERVED_TOKENS = 2_000_000
 TERRA_MAX_CONTEXT_ESTIMATE = 350_000
 
 
@@ -568,6 +573,8 @@ def check_budget(model: str, tokens: dict[str, int], messages: list[Any]) -> Non
     if model != "gpt-6.1-terra":
         return
     if tokens["input"] + tokens["output"] >= TERRA_MAX_OBSERVED_TOKENS:
+        # The worker turns this event into `model_budget_exceeded` for the user.
+        event("provider", "budget_exceeded", limit="tokens")
         raise RuntimeError("observed token limit reached")
     # Images use a conservative fixed allowance; base64 bytes are not text tokens.
     estimated = TERRA_MAX_OUTPUT_TOKENS
@@ -584,6 +591,7 @@ def check_budget(model: str, tokens: dict[str, int], messages: list[Any]) -> Non
             estimated += len(content or "")
         estimated += len(json.dumps(message.get("tool_calls", [])))
     if estimated > TERRA_MAX_CONTEXT_ESTIMATE:
+        event("provider", "budget_exceeded", limit="context")
         raise RuntimeError("conservative context estimate limit reached")
 
 
@@ -778,6 +786,9 @@ def main() -> None:
         build_base(base)
     if options.project:
         shutil.copy(options.project / "brief.md", output / "brief.md")
+        # The intro and conclusion cards travel with the project (bookends.py).
+        if (options.project / "bookends").is_dir():
+            shutil.copytree(options.project / "bookends", output / "bookends")
     else:
         (output / "brief.md").write_text(brief())
     if revision_request:
@@ -824,6 +835,12 @@ def main() -> None:
                 project=output,
                 revision_request=revision_request,
             )
+    if result["outcome"] == "accepted":
+        import bookends
+
+        image_id = json.loads((output / "runtime.json").read_text())["image_id"]
+        if errors := bookends.add(output, image_id):
+            result = {**result, "outcome": "rejected", "errors": errors}
     (output / "result.json").write_text(json.dumps(result, indent=2))
     print(json.dumps(result, indent=2))
     print(f"Written to {output.resolve()}/", flush=True)

@@ -91,8 +91,9 @@ export function CreateScreen({ onSent, onResume }: CreateScreenProps) {
         <ProgressBar label="Vérification de la vidéo" isIndeterminate />
       )}
       <Text as="p">
-        Pilote réservé à la démonstration 7-Zip floutée. Des images de la vidéo sont
-        envoyées à un modèle d’IA externe.
+        Pilote de test : des images de la vidéo sont envoyées à un modèle d’IA externe
+        (OpenAI). N’envoyez que des vidéos dont les auteurs ont donné leur accord. Le son
+        d’origine est remplacé par une voix de synthèse.
       </Text>
       <div className={styles.actions}>
         {state.step === "sending" ? (

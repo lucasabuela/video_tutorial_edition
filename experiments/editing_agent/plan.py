@@ -1,4 +1,6 @@
-"""Ask a model for the steps, cuts and voice-over of a silent recording.
+"""Ask a model for the steps, cuts and voice-over of a screen recording.
+
+The recording's own sound is not used: a synthetic voice replaces it.
 
 Frames are sent to the model provider (Aristote, or OpenAI for Terra): run `redact.py`
 on the recording first.
@@ -31,15 +33,27 @@ from trial import (
 
 MAX_CALLS = 15
 MAX_FRAMES = 100
-OVERVIEW_STEP = 3  # seconds between the frames sent at first
+OVERVIEW_STEP = 3  # seconds between the frames sent at first, at most
+END_MARGIN = 1  # seconds left out at the end of the overview
+FRAME_WIDTH = 1280  # wider frames are scaled down before they are sent
 TOLERANCE = 0.11  # seconds
 CHARACTERS_PER_SECOND = 18
 MIN_SPOKEN_WORDS = 5  # the voice garbles shorter sentences
+# The intro and the conclusion stay short: viewers skip a long introduction.
+MAX_BOOKEND_CHARACTERS = 160  # about 9 s of speech
+BOOKENDS = ("intro", "outro")
 
 STILL_SECONDS = 2  # shorter still passages are normal
 SPARE_SECONDS = 3  # still time a step may keep beyond its narration
 
 NUMBER, STRING = {"type": "number"}, {"type": "string"}
+
+
+SPEECH = {
+    "type": "object",
+    "properties": {"narration": STRING, "spoken": STRING},
+    "required": ["narration", "spoken"],
+}
 
 
 def items(**properties: Any) -> dict[str, Any]:
@@ -72,6 +86,8 @@ TOOLS = [
             zoom=STRING,
         ),
         cuts=items(start=NUMBER, end=NUMBER, reason=STRING),
+        intro=SPEECH,
+        outro=SPEECH,
     ),
 ]
 
@@ -93,19 +109,51 @@ def still_passages(video: Path) -> list[tuple[float, float]]:
     return [(float(a), float(b)) for a, b in zip(starts, ends, strict=False)]
 
 
+def too_short(spoken: str) -> bool:
+    """As in the frontend, frontend/src/spokenWords.ts."""
+    return len(re.findall(r"\S*\w\S*", spoken)) < MIN_SPOKEN_WORDS
+
+
+def bookend_errors(plan: dict[str, Any]) -> list[str]:
+    """The intro and the conclusion are optional, so that older plans stay valid."""
+    errors = []
+    for name in BOOKENDS:
+        if name not in plan:
+            continue
+        part = plan[name]
+        if not isinstance(part, dict) or any(
+            not isinstance(part.get(field), str) for field in ("narration", "spoken")
+        ):
+            errors.append(f"{name} must have narration and spoken texts")
+            continue
+        for field in ("narration", "spoken"):
+            if not part[field].strip():
+                errors.append(f"{name}: {field} is empty")
+        if too_short(part["spoken"]):
+            errors.append(
+                f"{name}: spoken needs at least {MIN_SPOKEN_WORDS} words, the voice "
+                "garbles shorter sentences"
+            )
+        if len(part["spoken"]) > MAX_BOOKEND_CHARACTERS:
+            errors.append(
+                f"{name}: spoken has more than {MAX_BOOKEND_CHARACTERS} characters, "
+                "keep it short"
+            )
+    return errors
+
+
 def plan_errors(
     plan: dict[str, Any], duration: float, still: list[tuple[float, float]]
 ) -> list[str]:
     """Steps and cuts must cover the recording exactly once."""
-    errors = []
+    errors = bookend_errors(plan)
     if not plan["steps"]:
         errors.append("there is no step")
     for i, step in enumerate(plan["steps"], 1):
         for field in ("title", "narration", "spoken"):
             if not step[field].strip():
                 errors.append(f"step {i}: {field} is empty")
-        # As in the frontend, frontend/src/spokenWords.ts.
-        if len(re.findall(r"\S*\w\S*", step["spoken"])) < MIN_SPOKEN_WORDS:
+        if too_short(step["spoken"]):
             errors.append(
                 f"step {i}: spoken needs at least {MIN_SPOKEN_WORDS} words, the voice "
                 "garbles shorter sentences"
@@ -182,9 +230,11 @@ def validate_plan(
 def frames(video: Path, times: list[float]) -> list[dict[str, Any]]:
     parts: list[dict[str, Any]] = []
     for time in times:
-        image = subprocess.run(
+        result = subprocess.run(
             [
                 *("ffmpeg", "-v", "error", "-ss", f"{time:.3f}", "-i", str(video)),
+                # Fewer image tokens for large screens; never enlarged.
+                *("-vf", f"scale='min({FRAME_WIDTH},iw)':-2"),
                 *(
                     "-frames:v",
                     "1",
@@ -198,14 +248,27 @@ def frames(video: Path, times: list[float]) -> list[dict[str, Any]]:
                 ),
             ],
             capture_output=True,
-            check=True,
-        ).stdout
-        if not image:
+        )
+        image = result.stdout
+        # Near the end, the picture may already have stopped while the sound goes on.
+        if result.returncode or not image:
             raise ValueError(f"no frame found at {time:.3f} s")
         url = "data:image/jpeg;base64," + base64.b64encode(image).decode()
         parts.append({"type": "text", "text": f"Frame at {time:.1f} s:"})
         parts.append({"type": "image_url", "image_url": {"url": url}})
     return parts
+
+
+def overview_times(duration: float, count: int) -> list[float]:
+    """Spread at most `count` frames over the whole recording, every 3 s or more.
+
+    A fixed 3 s step would show only the first `3 * count` seconds of a long one.
+    The last second is left out: the picture often stops a little before the sound,
+    and ffmpeg finds no frame there.
+    """
+    end = duration - END_MARGIN
+    step = max(OVERVIEW_STEP, end / count)
+    return [index * step for index in range(count) if index * step < end]
 
 
 def review_times(
@@ -262,8 +325,7 @@ def main() -> None:
     facts = f"The recording lasts {duration:.1f} s. Still passages, in seconds: "
     facts += ", ".join(f"{start:.1f}-{end:.1f}" for start, end in still) or "none"
     reviewed = False
-    overview = [float(time) for time in range(0, int(duration), OVERVIEW_STEP)]
-    overview = overview[: MAX_FRAMES // 2]
+    overview = overview_times(duration, MAX_FRAMES // 2)
     sent = len(overview)
     messages: list[Any] = [
         {"role": "system", "content": (HERE / "prompts/plan.md").read_text()},
@@ -324,8 +386,9 @@ def main() -> None:
                         "Valid. Now review it: frames of each step (start, middle and "
                         "end while the frame budget allows) are in the next message. "
                         "Is every gesture, name and typed text really visible? Does "
-                        "each step contain its action? Fix what is wrong, then submit "
-                        "again."
+                        "each step contain its action, and end on its visible result, "
+                        "not on an empty or loading window? Fix what is wrong, then "
+                        "submit again."
                     )
                 else:
                     # Reviewed, or no frame left to review it with: a valid plan is

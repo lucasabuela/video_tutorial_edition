@@ -3,7 +3,8 @@
 The voice is made offline in a container. Each sound is transcribed by OpenAI, which
 needs OPENAI_API_KEY whatever the model, and compared with its step.
 
-Writes to OUTPUT_DIR the voice of each step, `base.mp4` and `brief.md`, ready for
+Writes to OUTPUT_DIR the voice of each step, `base.mp4`, `brief.md` and, when the plan
+has them, the intro and conclusion cards (`bookends.py`), ready for
 `trial.py --project OUTPUT_DIR`.
 
 Usage: uv run python experiments/editing_agent/voice.py VIDEO PLAN OUTPUT_DIR
@@ -19,6 +20,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import bookends
 from sandbox import Sandbox
 from trial import (
     ARISTOTE_MODEL,
@@ -42,15 +44,19 @@ IMAGE = "tutogen-editing-voice"
 TRANSCRIBER = "gpt-4o-transcribe"
 MAX_SPELLINGS = 3  # the plan's, then two by the model
 MIN_SIMILARITY = 0.75  # lower: words are missing; names are always misheard a little
-LEAD, TAIL = 0.3, 0.4  # seconds of silence around the voice of a step
-MAX_SPEED, MIN_SPEED = 1.5, 0.75  # beyond, the picture is held instead
+# Seconds of silence around the voice of a step. The tail lets the viewer see the
+# result of an action before the next one: 0.3 and 0.4 s felt rushed.
+LEAD, TAIL = 0.6, 1.0
+# Beyond, the picture is held instead. A visible speed-up looked hurried, hence 1.15.
+MAX_SPEED, MIN_SPEED = 1.15, 0.75
 
 
 class VoiceRejected(Exception):
     """The voice cannot say a step: the user has to write it differently."""
 
-    def __init__(self, step: int) -> None:
-        super().__init__(f"step {step} is not said clearly")
+    def __init__(self, step: str) -> None:
+        name = f"step {step}" if step.isdigit() else step
+        super().__init__(f"{name} is not said clearly")
         self.step = step
 
 
@@ -110,26 +116,38 @@ class Speller:
         return spelling
 
 
+def say(sandbox: Sandbox, texts: dict[str, str], output: Path, call: str) -> None:
+    """Write `<name>.wav` for each text, in one call: the model is loaded once."""
+    trace = ToolTrace("voice", call, "say")
+    pairs = " ".join(
+        f"voice/{name}.wav {shlex.quote(text)}" for name, text in texts.items()
+    )
+    # Loading takes about 12 s, then each sentence about 1.2 times its length.
+    code, message = sandbox.bash(f"say {pairs}", timeout=120 + 30 * len(texts))
+    trace.finish(f"exit code {code}")
+    if code:
+        raise RuntimeError(f"the voice could not be made: {message}")
+    for name in texts:
+        (output / f"{name}.wav").write_bytes(sandbox.read(f"/work/voice/{name}.wav"))
+
+
 def record_step(
-    number: int,
+    name: str,
     step: dict[str, Any],
     output: Path,
     sandbox: Sandbox,
     transcriber: Any,
     speller: Speller,
 ) -> float:
-    """Write the sound of a step once it is heard correctly. Return its score."""
-    sound = output / f"{number}.wav"
+    """Check the sound of a step, the intro or the conclusion, already said with
+    its plan's text; say it again as the model spells it until it is heard
+    correctly. Return its score."""
+    sound = output / f"{name}.wav"
     text = step["spoken"]
     for attempt in range(1, MAX_SPELLINGS + 1):
-        trace = ToolTrace("voice", f"{number}-{2 * attempt - 1}", "say")
-        code, message = sandbox.bash(f"say voice/{number}.wav {shlex.quote(text)}")
-        trace.finish(f"exit code {code}")
-        if code:
-            raise RuntimeError(f"the voice could not be made: {message}")
-        sound.write_bytes(sandbox.read(f"/work/voice/{number}.wav"))
-
-        trace = ToolTrace("voice", f"{number}-{2 * attempt}", "listen")
+        if attempt > 1:
+            say(sandbox, {name: text}, output, f"{name}-{2 * attempt - 1}")
+        trace = ToolTrace("voice", f"{name}-{2 * attempt}", "listen")
         heard = transcribe(transcriber, sound)
         score = similarity(heard, step)
         if score >= MIN_SIMILARITY:
@@ -139,7 +157,7 @@ def record_step(
         if attempt < MAX_SPELLINGS:
             # An empty answer is not worth a sound: keep the text of the plan.
             text = speller.spell(step, text, heard) or step["spoken"]
-    raise VoiceRejected(number)
+    raise VoiceRejected(name)
 
 
 def record(
@@ -158,8 +176,18 @@ def record(
         code, message = sandbox.bash("command -v say && mkdir -p voice")
         if code:
             raise RuntimeError(f"rebuild the voice image: {message}")
+        parts = {str(number): step for number, step in enumerate(steps, 1)}
+        parts |= {name: plan[name] for name in bookends.parts(plan)}
+        say(
+            sandbox,
+            {name: part["spoken"] for name, part in parts.items()},
+            output,
+            "all-1",
+        )
         for number, step in enumerate(steps, 1):
-            score = record_step(number, step, output, sandbox, transcriber, speller)
+            score = record_step(
+                str(number), step, output, sandbox, transcriber, speller
+            )
             event(
                 "voice",
                 f"Verified step {number}",
@@ -167,6 +195,9 @@ def record(
                 step=number,
                 total=len(steps),
             )
+        for name in bookends.parts(plan):
+            score = record_step(name, plan[name], output, sandbox, transcriber, speller)
+            event("voice", f"Verified {name}", similarity=round(score, 3))
     (output / "voice-verified.json").write_text(
         json.dumps(
             {"plan": plan, "model": model, "model_calls": speller.calls},
@@ -174,6 +205,22 @@ def record(
         )
     )
     event("voice", "Voice accepted", model_calls=speller.calls)
+
+
+def video_size(video: Path) -> tuple[int, int]:
+    """Width and height of the first video stream, as the brief must state them."""
+    size = subprocess.run(
+        [
+            *("ffprobe", "-v", "error", "-select_streams", "v:0"),
+            *("-show_entries", "stream=width,height", "-of", "csv=p=0:s=x"),
+            str(video),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    width, height = map(int, size.strip().split("x"))
+    return width, height
 
 
 def build(plan: dict[str, Any], output: Path, video: Path, mascot: bool) -> None:
@@ -190,6 +237,8 @@ def build(plan: dict[str, Any], output: Path, video: Path, mascot: bool) -> None
         inputs += ["-i", str(output / f"{i}.wav")]
         filters.append(
             f"[0:v]trim={step['start']}:{step['end']},"
+            # libx264 in yuv420p needs even dimensions; any recording may be odd.
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,"
             f"setpts=(PTS-STARTPTS)/{speed:.5f},fps=30,"
             # The voice explains first, on the still first frame; then it moves.
             f"tpad=start_mode=clone:start_duration={hold:.4f}:"
@@ -221,6 +270,8 @@ def build(plan: dict[str, Any], output: Path, video: Path, mascot: bool) -> None
         ],
         check=True,
     )
+    width, height = video_size(base)
+    bookends.prepare(plan, output, width, height)
     titles = "titles-mascot.md" if mascot else "titles-plain.md"
     if mascot:
         shutil.copy(HERE / "assets/mascot.png", output)
@@ -228,12 +279,29 @@ def build(plan: dict[str, Any], output: Path, video: Path, mascot: bool) -> None
         (HERE / "prompts/brief-plan.md")
         .read_text()
         .format(
-            titles=(HERE / "prompts" / titles).read_text().strip(),
+            titles=(HERE / "prompts" / titles)
+            .read_text()
+            .strip()
+            .format(**title_sizes(height)),
             title=plan["title"],
+            width=width,
+            height=height,
             duration=media_duration(base),
             steps="\n".join(lines),
         )
     )
+
+
+def title_sizes(height: int) -> dict[str, int]:
+    """Mascot and bubble sizes in pixels, as a share of the video's height.
+
+    Fixed pixels looked right on 720p but tiny on a 1652 px Retina recording.
+    """
+    return {
+        "mascot_height": round(height * 0.3),
+        "font": round(height * 0.04),
+        "outline": max(3, round(height / 400)),
+    }
 
 
 def main() -> None:
@@ -253,7 +321,8 @@ def main() -> None:
     if errors:
         raise SystemExit("Invalid plan:\n- " + "\n- ".join(errors))
     options.output.mkdir(parents=True, exist_ok=True)
-    sounds = [options.output / f"{i}.wav" for i in range(1, len(plan["steps"]) + 1)]
+    names = [str(i) for i in range(1, len(plan["steps"]) + 1)]
+    sounds = [options.output / f"{name}.wav" for name in names + bookends.parts(plan)]
     verified = options.output / "voice-verified.json"
     if (
         verified.exists()
@@ -274,7 +343,8 @@ def main() -> None:
                 options.model,
             )
         except VoiceRejected as error:
-            event("voice", f"Rejected step {error.step}")
+            name = f"step {error.step}" if error.step.isdigit() else error.step
+            event("voice", f"Rejected {name}")
             raise SystemExit(str(error)) from error
     (options.output / "plan.json").write_text(
         json.dumps(plan, ensure_ascii=False, indent=2)

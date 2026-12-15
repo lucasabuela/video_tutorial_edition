@@ -1,6 +1,7 @@
 """The pilot worker survives short database outages."""
 
 import asyncio
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -8,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy.exc import OperationalError
 
+from backend.pilot_fixture import APPROVED_SHA256
 from backend.services.job_service import JobRejected
 from backend.worker import pilot
 
@@ -22,7 +24,9 @@ def test_serve_retries_after_a_database_error(tmp_path: Path) -> None:
     jobs.claim_next = AsyncMock(side_effect=asyncio.CancelledError)
     engine = MagicMock(dispose=AsyncMock())
     settings = SimpleNamespace(
-        artifact_dir=tmp_path, recording=SimpleNamespace(upload_dir=tmp_path)
+        artifact_dir=tmp_path,
+        recording=SimpleNamespace(upload_dir=tmp_path),
+        pilot_accept_any_recording=False,
     )
     with (
         patch.object(pilot, "RETRY_DELAY", 0),
@@ -60,3 +64,35 @@ def test_lease_is_given_up_when_the_database_stays_down() -> None:
     ):
         asyncio.run(pilot.keep_lease(jobs, MagicMock()))
     assert jobs.heartbeat.await_count == pilot.HEARTBEAT_FAILURES + 1
+
+
+def claimed(source: Path, sha256: str) -> SimpleNamespace:
+    return SimpleNamespace(source_path=source, source_sha256=sha256)
+
+
+def test_source_is_the_uploaded_recording(tmp_path: Path) -> None:
+    upload = tmp_path / "upload.mp4"
+    upload.write_bytes(b"any recording")
+    sha256 = hashlib.sha256(b"any recording").hexdigest()
+    copy = tmp_path / "source.mp4"
+    pilot.approved_source(copy, claimed(upload, sha256), accept_any=True)  # type: ignore[arg-type]
+    assert copy.read_bytes() == b"any recording"
+
+
+def test_source_is_refused_without_the_setting(tmp_path: Path) -> None:
+    upload = tmp_path / "upload.mp4"
+    upload.write_bytes(b"any recording")
+    sha256 = hashlib.sha256(b"any recording").hexdigest()
+    with pytest.raises(pilot.PilotError, match="unsupported_pilot_recording"):
+        pilot.approved_source(tmp_path / "copy.mp4", claimed(upload, sha256), False)  # type: ignore[arg-type]
+
+
+def test_source_changed_since_upload_is_refused(tmp_path: Path) -> None:
+    upload = tmp_path / "upload.mp4"
+    upload.write_bytes(b"replaced after the upload")
+    with pytest.raises(pilot.PilotError, match="pilot_source_unavailable"):
+        pilot.approved_source(
+            tmp_path / "copy.mp4",
+            claimed(upload, APPROVED_SHA256),  # type: ignore[arg-type]
+            accept_any=False,
+        )

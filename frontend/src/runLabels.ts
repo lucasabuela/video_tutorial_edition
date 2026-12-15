@@ -39,19 +39,25 @@ export function eventLabel(message: string): string {
   return tools[message.replace(/^tool:/, "")] ?? "Mise à jour";
 }
 
-/** The step that the voice could not say, or null for any other error. */
+/** The step, "intro" or "outro" that the voice could not say, or null otherwise. */
 export function rejectedStep(code: string | null): string | null {
-  return code?.match(/^voice_step_(\d+)_rejected$/)?.[1] ?? null;
+  const match = code?.match(/^voice_(?:step_(\d+)|(intro|outro))_rejected$/);
+  return match?.[1] ?? match?.[2] ?? null;
 }
 
 export function failureLabel(code: string | null): string {
   const step = rejectedStep(code);
+  if (step === "intro")
+    return "La voix prononce mal la phrase d’introduction. Reformulez sa voix off.";
+  if (step === "outro")
+    return "La voix prononce mal la phrase de conclusion. Reformulez sa voix off.";
   if (step) return `La voix prononce mal la phrase ${step}. Reformulez sa voix off.`;
   const labels: Record<string, string> = {
     unsupported_pilot_recording:
-      "Dans « Choisir une vidéo », sélectionnez le fichier flouté data/runs/7zip/source.mp4.",
-    demo_recording_required: "Chargez le fichier 7-Zip flouté fourni pour ce pilote.",
-    pilot_source_unavailable: "Le fichier de démonstration est indisponible.",
+      "Le serveur n’accepte que la démonstration 7-Zip floutée. Pour tester d’autres vidéos, activez TUTOGEN_PILOT_ACCEPT_ANY_RECORDING.",
+    demo_recording_required: "Chargez une vidéo acceptée par ce pilote.",
+    pilot_source_unavailable:
+      "La vidéo de ce projet est indisponible ou a changé depuis son envoi.",
     worker_interrupted: "Le worker a été interrompu. Vous pouvez relancer l’étape.",
     invalid_scenario:
       "Vérifiez les durées, l’ordre des étapes et les champs du scénario.",
@@ -61,6 +67,8 @@ export function failureLabel(code: string | null): string {
     model_access_denied: "La clé API ne donne pas accès à Terra.",
     model_unavailable: "Terra est introuvable chez le fournisseur configuré.",
     model_rate_limited: "Le fournisseur a atteint sa limite de requêtes ou de quota.",
+    model_budget_exceeded:
+      "La limite de budget a été atteinte. Relancez l’étape : Terra a parfois besoin de moins d’appels.",
     model_provider_failed: "Le fournisseur de Terra a renvoyé une erreur.",
     model_connection_failed:
       "Le worker ne parvient pas à joindre le fournisseur de Terra.",

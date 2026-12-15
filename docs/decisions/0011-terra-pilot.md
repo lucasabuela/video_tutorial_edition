@@ -1,7 +1,7 @@
 # 0011 — Local Terra editing pilot
 
 - Date: 2026-12-13
-- Status: proposed
+- Status: proposed, partly superseded by 0013
 
 ## Context
 
@@ -15,6 +15,7 @@ Decisions 0001 to 0008 describe an agent that only drafts a scenario, which code
 - **Revisions.** A revise job reads the previous successful project's artifacts and the user's instruction, keeps its base and audio, and writes a new artifact directory. It creates no scenario version. Editing an approved plan starts a new edit.
 - **Storage.** The scenario is stored on the job row (`jobs.scenario`), without a version number. Each attempt writes to `artifact_dir/<job>/<attempt>/`; the project, its renders and the final video are under `render/`. The rendered project, not the scenario, determines the video, so it is what each attempt keeps.
 - **Rendering.** HyperFrames renders the saved project. Rendering an existing project does not call the model. A preview is published after the render and voice checks pass. User-facing events contain progress codes rather than model text, shell commands or raw errors.
+- **Token guard.** Each Terra call sends the whole conversation again, images included, so the tokens counted over a stage grow with every call. A stage stops at 2 000 000 tokens counted, raised on 2026-12-15 from 300 000, which stopped a $0.18 plan at its fifth call; editing also stops at $2. A request whose estimated context exceeds 350 000 tokens is not sent. When a guard stops a stage, the user sees `model_budget_exceeded`.
 - **Model.** Terra (`gpt-6.1-terra`) through the OpenAI API, for testing only. The target is the school's Aristote platform with GLM 5.3; the scripts still default to Qwen through Aristote. Frames, narration text and the synthetic voice go to OpenAI during tests; the voice is generated locally.
 - **Fixture.** Only the known digest of the blurred fixture is accepted. The worker sends frames derived from that fixture and sandbox assets.
 

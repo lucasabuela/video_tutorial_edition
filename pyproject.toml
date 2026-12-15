@@ -30,7 +30,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "experiments/editing_agent"]
 pythonpath = ["."]
 addopts = "--import-mode=importlib"
 

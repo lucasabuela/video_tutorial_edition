@@ -23,6 +23,7 @@ import ssl
 import subprocess
 import time
 from array import array
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from math import sqrt
@@ -615,9 +616,13 @@ def event(stage: str, message: str, **fields: Any) -> None:
 
 
 def call_model(client: Any, **kwargs: Any) -> Any:
+    return call_provider(client.chat.completions.create, **kwargs)
+
+
+def call_provider(request: Callable[..., Any], **kwargs: Any) -> Any:
     """Keep a safe provider diagnostic even when no tools were called."""
     try:
-        return client.chat.completions.create(**kwargs)
+        return request(**kwargs)
     except APIStatusError as error:
         event("provider", "request_failed", status=error.status_code)
         raise
@@ -685,14 +690,19 @@ def make_client(model: str | None = None) -> Any:
             raise SystemExit("ARISTOTE_API_KEY is missing from .env.")
         return OpenAI(api_key=key, base_url=ARISTOTE_URL, max_retries=ARISTOTE_RETRIES)
 
+    client, base_url = openai_client()
+    # Chat Completions is the common ground with other providers.
+    return ResponsesClient(client) if base_url == OPENAI_URL else client
+
+
+def openai_client() -> tuple[OpenAI, str]:
+    """Return the client of OpenAI, or of the provider of OPENAI_BASE_URL."""
     settings = {**dotenv_values(ROOT / ".env"), **os.environ}
     key = settings.get("OPENAI_API_KEY")
     if not key:
         raise SystemExit("OPENAI_API_KEY is missing from .env, at the repository root.")
     base_url = (settings.get("OPENAI_BASE_URL") or "").strip().rstrip("/") or OPENAI_URL
-    client = OpenAI(api_key=key, base_url=base_url)
-    # Chat Completions is the common ground with other providers.
-    return ResponsesClient(client) if base_url == OPENAI_URL else client
+    return OpenAI(api_key=key, base_url=base_url), base_url
 
 
 def main() -> None:

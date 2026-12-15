@@ -17,7 +17,7 @@ Docker must be running, and ffmpeg installed.
 
 1. Build the image, once: `docker build -t tutogen-editing-trial experiments/editing_agent`
    For narration, also build `docker build -t tutogen-editing-voice experiments/editing_agent/voice`.
-   The voice image bundles the local speech verifier and its weights.
+   The voice is made offline; each sound is then transcribed by OpenAI to check it, so `voice.py` needs `OPENAI_API_KEY` whatever its `--model`.
 2. Check the chain without any API call: `uv run python experiments/editing_agent/trial.py templates --dry-run` (also with `free`).
 3. Add `OPENAI_API_KEY=…` to `.env`, at the repository root (not versioned). `OPENAI_BASE_URL` selects another OpenAI-compatible provider, called through Chat Completions; OpenAI itself is called through its Responses API, which its recent models require for tools.
 4. Run each variant with the same model, which must accept images and tool calls:
@@ -68,6 +68,7 @@ Progress lines begin with `TUTOGEN_EVENT ` followed by a JSON object with `stage
 and `message`. Model/tool milestones contain no command arguments or credentials.
 Plan and voice save cumulative token usage and estimated cost after each call in
 `plan-result.json` and `voice-result.json`, and copy the successful summary to
-`result.json`. Unknown model prices produce `null`, never zero. Trial exits
+`result.json`. The estimate excludes the transcriptions, under one cent per video.
+Unknown model prices produce `null`, never zero. Trial exits
 nonzero when no edit is accepted. `TUTOGEN_SANDBOX_LABEL` adds a Docker label
 `tutogen.job=<value>` for worker cleanup after process termination.

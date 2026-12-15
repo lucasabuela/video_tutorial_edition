@@ -7,7 +7,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useState } from "react";
 
 import type { Run } from "../api/projects";
-import { eventLabel, failureLabel } from "../runLabels";
+import { eventLabel, failureLabel, rejectedStep } from "../runLabels";
 import {
   formatDuration,
   isActive,
@@ -94,7 +94,7 @@ function Failure({
       : run.kind === "revise"
         ? // The API does not return the instruction: it has to be sent again.
           { label: "Reformuler la retouche", onClick: onShowResult }
-        : NOT_RETRYABLE.has(run.error ?? "")
+        : NOT_RETRYABLE.has(run.error ?? "") || rejectedStep(run.error)
           ? { label: "Corriger le scénario", onClick: onReview }
           : retry;
   return (

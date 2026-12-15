@@ -60,6 +60,15 @@ def test_queue_leases_and_artifact_versions(database: Engine, tmp_path: Path) ->
             runs = await service.list_runs(project_id)
             assert [row["status"] for row in runs] == ["failed", "succeeded"]
             assert (artifact / "plan.json").is_file()
+            for error, saved in (
+                ("voice_step_6_rejected", "voice_step_6_rejected"),
+                ("voice_step_6_rejected: secret", "generation_failed"),
+            ):
+                await service.enqueue(project_id, "edit", claim.id, {"steps": []}, None)
+                edit = await service.claim_next()
+                assert edit is not None
+                await service.fail(edit, error)
+                assert (await service.list_runs(project_id))[0]["error"] == saved
         finally:
             await engine.dispose()
 

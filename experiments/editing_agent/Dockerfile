@@ -5,7 +5,7 @@ FROM node:22.23.5-bookworm-slim
 ARG TARGETARCH
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl xz-utils python3 \
+    ca-certificates curl unzip xz-utils python3 \
     libgbm1 libnss3 libatk-bridge2.0-0 libdrm2 libxcomposite1 \
     libxdamage1 libxrandr2 libcups2 libasound2 libpangocairo-1.0-0 \
     libxshmfence1 libgtk-3-0 fonts-liberation fonts-dejavu-core fontconfig \

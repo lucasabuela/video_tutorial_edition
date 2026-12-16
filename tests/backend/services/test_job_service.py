@@ -1,12 +1,13 @@
 """Queue transitions preserve completed artifacts and fence expired workers."""
 
 import asyncio
+import logging
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, insert, select
+from sqlalchemy import Engine, insert, select, update
 
 from backend.database.engine import create_engine, create_sessions
 from backend.database.models import JobRow, ProjectRow, RecordingRow
@@ -174,3 +175,40 @@ def test_a_plan_job_without_still_passages_skips_the_waiting_rule(
             await engine.dispose()
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("stored", [[[2]], {"start": 2}, [[2, "9"]], [[2, -1]]])
+def test_unreadable_still_passages_skip_the_waiting_rule(
+    database: Engine,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    stored: Any,
+) -> None:
+    """A server fault the user cannot fix: logged without the value, never a 500,
+    and voice.py measures the passages again (decision 0015)."""
+    project_id, _ = add_project(database)
+
+    async def exercise() -> None:
+        engine = create_engine(database.url)
+        try:
+            service = JobService(create_sessions(engine), tmp_path, tmp_path)
+            await service.enqueue(project_id, "plan", None, None, None)
+            claim = await service.claim_next()
+            assert claim is not None
+            (tmp_path / "plan.json").write_text("{}")
+            await service.succeed(claim, plan(), tmp_path, still_passages=[(2, 9)])
+            with database.begin() as connection:
+                connection.execute(
+                    update(JobRow)
+                    .where(JobRow.id == claim.id)
+                    .values(still_passages=stored)
+                )
+            run = await service.enqueue(project_id, "edit", claim.id, plan(), None)
+            assert run["status"] == "queued"
+        finally:
+            await engine.dispose()
+
+    with caplog.at_level(logging.ERROR, "backend.services.job_service"):
+        asyncio.run(exercise())
+    assert "unreadable still passages" in caplog.text
+    assert "'9'" not in caplog.text and "start" not in caplog.text

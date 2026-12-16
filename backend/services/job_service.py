@@ -1,6 +1,7 @@
 """Durable queue. Transactions never span agent or rendering work."""
 
 import asyncio
+import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -8,6 +9,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +22,8 @@ from backend.plan.format import (
     RecordingFacts,
     validate_plan,
 )
+
+logger = logging.getLogger(__name__)
 
 # A plan can break hundreds of rules at once; the first ones are enough to fix it.
 MAX_REPORTED_ERRORS = 50
@@ -78,6 +82,28 @@ def _view(row: JobRow) -> dict[str, Any]:
     )
 
 
+def stored_still_passages(plan_job: JobRow) -> list[tuple[float, float]] | None:
+    """The still passages saved on a plan job, or None when they are unknown.
+
+    Unknown means saved before decision 0015 (NULL) or unreadable: the worker
+    checked them before saving, so an unreadable value is a server fault the user
+    cannot fix. The waiting rule is then skipped here, and voice.py measures them
+    again, rather than refusing every edit of that plan.
+    """
+    if plan_job.still_passages is None:
+        return None
+    try:
+        return STILL_PASSAGES.validate_python(plan_job.still_passages)
+    except ValidationError:
+        # The type of the value only: never the stored content.
+        logger.error(
+            "Plan job %s has unreadable still passages (%s); waiting not checked",
+            plan_job.id,
+            type(plan_job.still_passages).__name__,
+        )
+        return None
+
+
 async def _checked_plan(
     session: AsyncSession,
     project: ProjectRow,
@@ -91,11 +117,7 @@ async def _checked_plan(
     """
     recording = await session.get(RecordingRow, project.recording_id)
     assert recording is not None
-    still = (
-        None
-        if parent.still_passages is None
-        else STILL_PASSAGES.validate_python(parent.still_passages)
-    )
+    still = stored_still_passages(parent)
     try:
         plan = validate_plan(
             scenario, RecordingFacts(recording.duration_seconds, still)

@@ -20,6 +20,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from backend.database.engine import create_engine, create_sessions, database_url
 from backend.database.schema_version import check_schema_version
 from backend.pilot_fixture import pilot_accepts
+from backend.plan.format import STILL_PASSAGES, Plan
 from backend.services.job_service import ClaimedJob, JobRejected, JobService, ToolCall
 from backend.settings import Settings, load_development_env
 
@@ -191,13 +192,15 @@ def parse_tool(event: dict[str, Any], stage: str) -> ToolCall | None:
 
 def rejected_step(line: str, steps: int) -> str | None:
     """Return the code of a step, the intro or the conclusion that the voice could
-    not say."""
+    not say, or `invalid_scenario` when voice.py found the plan invalid."""
     if not line.startswith('TUTOGEN_EVENT {"stage": "voice", '):
         return None
     try:
         message = json.loads(line.removeprefix("TUTOGEN_EVENT ")).get("message")
     except ValueError:
         return None
+    if message == "Invalid plan":
+        return "invalid_scenario"
     if message in ("Rejected intro", "Rejected outro"):
         return f"voice_{str(message).removeprefix('Rejected ')}_rejected"
     match = re.fullmatch(r"Rejected step ([1-9][0-9]?)", str(message))
@@ -234,7 +237,6 @@ async def script(
     filename: str,
     *args: str,
     steps: int = 0,
-    failure_code: str | None = None,
     time_limit: float = STAGE_TIMEOUT,
 ) -> None:
     await jobs.milestone(job, stage, f"stage:{stage}")
@@ -281,9 +283,7 @@ async def script(
                         if not is_completion:
                             event_count += 1
             if await process.wait():
-                raise PilotError(
-                    known_error or failure_code or f"{active_stage}_failed"
-                )
+                raise PilotError(known_error or f"{active_stage}_failed")
     except TimeoutError:
         raise PilotError(f"{active_stage}_timed_out") from None
     finally:
@@ -293,6 +293,18 @@ async def script(
             # Drain output to let the subprocess transport close.
             await process.communicate()
             await remove_sandboxes(attempt)
+
+
+def read_plan(plan_dir: Path) -> tuple[dict[str, Any], list[tuple[float, float]]]:
+    """The accepted plan, as the backend's format, and the still passages that
+    plan.py measured, kept on the job so that the API can check corrections."""
+    try:
+        plan = Plan.model_validate(read_json(plan_dir / "plan.json"))
+        # Written by plan.py (`STILL_FILE`).
+        still = STILL_PASSAGES.validate_json((plan_dir / "still.json").read_bytes())
+    except (OSError, ValueError):  # ValidationError and bad JSON are ValueErrors
+        raise PilotError("invalid_pilot_output") from None
+    return plan.as_data(), still
 
 
 def model_cost(paths: list[Path]) -> float | None:
@@ -326,11 +338,13 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
             str(plan_dir),
             *model,
         )
+        accepted, still = read_plan(plan_dir)
         await jobs.succeed(
             job,
-            read_json(plan_dir / "plan.json"),
+            accepted,
             plan_dir,
             estimated_dollars=model_cost([plan_dir / "result.json"]),
+            still_passages=still,
         )
         return
     render_dir = work / "render"
@@ -342,19 +356,10 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
     if job.kind == "edit":
         source = work / "source.mp4"
         await asyncio.to_thread(approved_source, source, job, jobs.accept_any_recording)
+        # The API checked the plan when it queued the job (decision 0015), and
+        # voice.py checks it again.
         plan = work / "plan.json"
         save_json(plan, scenario)
-        await script(
-            jobs,
-            job,
-            attempt,
-            "planning",
-            "plan.py",
-            str(source),
-            "--validate-only",
-            str(plan),
-            failure_code="invalid_scenario",
-        )
         voice = work / "voice"
         await script(
             jobs,

@@ -9,16 +9,30 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database.engine import Sessions
 from backend.database.models import JobRow, ProjectRow, RecordingRow
 from backend.pilot_fixture import pilot_accepts
+from backend.plan.format import (
+    STILL_PASSAGES,
+    InvalidPlan,
+    RecordingFacts,
+    validate_plan,
+)
 
 
 class JobRejected(Exception):
-    def __init__(self, code: str, status: int = 409) -> None:
+    def __init__(
+        self,
+        code: str,
+        status: int = 409,
+        errors: list[dict[str, Any]] | None = None,
+    ) -> None:
         self.code = code
         self.status = status
+        # Built by code from the plan's rules, never from an exception's text.
+        self.errors = errors
 
 
 @dataclass(frozen=True)
@@ -57,6 +71,35 @@ def _view(row: JobRow) -> dict[str, Any]:
         if row.status == "succeeded" and row.kind != "plan"
         else None,
     )
+
+
+async def _checked_plan(
+    session: AsyncSession,
+    project: ProjectRow,
+    parent: JobRow,
+    scenario: dict[str, Any],
+) -> dict[str, Any]:
+    """Check the user's plan against the facts of its recording, before saving it.
+
+    The still passages are those the plan job measured; a plan job made before
+    decision 0015 has none, and the rule about waiting is then skipped.
+    """
+    recording = await session.get(RecordingRow, project.recording_id)
+    assert recording is not None
+    still = (
+        None
+        if parent.still_passages is None
+        else STILL_PASSAGES.validate_python(parent.still_passages)
+    )
+    try:
+        plan = validate_plan(
+            scenario, RecordingFacts(recording.duration_seconds, still)
+        )
+    except InvalidPlan as error:
+        raise JobRejected(
+            "invalid_scenario", 422, [item.as_data() for item in error.errors]
+        ) from None
+    return plan.as_data()
 
 
 class JobService:
@@ -145,6 +188,8 @@ class JobService:
                     raise JobRejected("scenario_required", 422)
                 if not scenario:
                     raise JobRejected("invalid_scenario", 422)
+                if kind == "edit":
+                    scenario = await _checked_plan(session, project, parent, scenario)
                 if kind == "revise" and not instruction:
                     raise JobRejected("instruction_required", 422)
             elif parent_id is not None:
@@ -260,6 +305,7 @@ class JobService:
         scenario: dict[str, Any],
         artifact_path: Path,
         estimated_dollars: float | None = None,
+        still_passages: list[tuple[float, float]] | None = None,
     ) -> None:
         path = await asyncio.to_thread(artifact_path.resolve)
         if not path.is_relative_to(self.artifact_dir) or not path.is_dir():
@@ -274,6 +320,9 @@ class JobService:
             scenario=scenario,
             artifact_path=path.relative_to(self.artifact_dir).as_posix(),
             estimated_dollars=estimated_dollars,
+            still_passages=None
+            if still_passages is None
+            else [[start, end] for start, end in still_passages],
         )
 
     async def fail(self, claim: ClaimedJob, error: str = "generation_failed") -> None:

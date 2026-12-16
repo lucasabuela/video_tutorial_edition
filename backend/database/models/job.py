@@ -43,6 +43,9 @@ class JobRow(Base):
     stage: Mapped[str] = mapped_column(Text, default="queued")
     events: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     scenario: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Plan jobs only: [[start, end], …] in seconds, measured on the recording, so
+    # that the API checks corrections of the plan without ffmpeg (decision 0015).
+    still_passages: Mapped[list[list[float]] | None] = mapped_column(JSONB)
     instruction: Mapped[str | None] = mapped_column(Text)
     artifact_path: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)

@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -96,3 +97,21 @@ def test_source_changed_since_upload_is_refused(tmp_path: Path) -> None:
             claimed(upload, APPROVED_SHA256),  # type: ignore[arg-type]
             accept_any=False,
         )
+
+
+def test_plan_job_keeps_the_plan_format_and_its_still_passages(tmp_path: Path) -> None:
+    sentence = "Cliquez sur le bouton Close."
+    step = {"title": "A", "narration": sentence, "spoken": sentence, "zoom": ""}
+    plan = {"title": "T", "steps": [{"start": 0, "end": 2, **step}], "cuts": []}
+    (tmp_path / "plan.json").write_text(json.dumps({**plan, "extra": 1}))
+    (tmp_path / "still.json").write_text("[[0.5, 1.5]]")
+    scenario, still = pilot.read_plan(tmp_path)
+    assert "extra" not in scenario and scenario["steps"][0]["end"] == 2.0
+    assert still == [(0.5, 1.5)]
+    for name, content in (("still.json", "[[0.5]]"), ("plan.json", "{}")):
+        (tmp_path / name).write_text(content)
+        with pytest.raises(pilot.PilotError, match="invalid_pilot_output"):
+            pilot.read_plan(tmp_path)
+    (tmp_path / "still.json").unlink()
+    with pytest.raises(pilot.PilotError, match="invalid_pilot_output"):
+        pilot.read_plan(tmp_path)

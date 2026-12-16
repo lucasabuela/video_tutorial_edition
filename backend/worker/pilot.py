@@ -30,7 +30,10 @@ DEMO = ROOT / "data" / "runs" / "7zip"
 SOURCE = DEMO / "source.mp4"
 OPENAI_MODEL = "gpt-6.1-terra"
 ARISTOTE_MODEL = "qwen-3.8-27b"  # the fallback, without an OpenAI key
-STAGE_TIMEOUT = 15 * 60
+STAGE_TIMEOUT = 15 * 60  # stages without the model
+# Stages given the model. Aristote is slower, and may answer 500 for about 4 minutes
+# before each call succeeds (trial.ARISTOTE_RETRIES).
+STAGE_TIMEOUTS = {OPENAI_MODEL: 15 * 60, ARISTOTE_MODEL: 45 * 60}
 # trial.py checks its own limit before each model call (1800 s, or 5400 s with
 # Aristote), so one call (300 s, or 1200 s) and the final render (900 s) can still
 # follow it. The worker waits longer, so that trial.py stops itself and writes its
@@ -324,6 +327,7 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
             str(source),
             str(plan_dir),
             *model,
+            time_limit=STAGE_TIMEOUTS[model_name],
         )
         await jobs.succeed(
             job,
@@ -367,6 +371,7 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
             "--mascot",
             *model,
             steps=len(scenario["steps"]),
+            time_limit=STAGE_TIMEOUTS[model_name],
         )
         costs.append(voice / "result.json")
         options = ("--project", str(voice))

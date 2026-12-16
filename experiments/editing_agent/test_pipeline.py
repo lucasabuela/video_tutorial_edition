@@ -411,3 +411,27 @@ def test_qwen_scale_follows_the_base_video(tmp_path, height):
         check=True,
     )
     assert f"y * {height / 1000}" in qwen_hint(base)
+
+
+def test_model_stages_get_the_model_time_limit():
+    """Every stage given the model must get that model's time limit, not the default.
+
+    Aristote is slower than OpenAI: the default limit made its stages time out.
+    """
+    import ast
+    import inspect
+
+    from backend.worker import pilot
+
+    tree = ast.parse(inspect.getsource(pilot.execute))
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and getattr(node.func, "id", None) == "script"
+        and any(isinstance(arg, ast.Starred) for arg in node.args)
+    ]
+    assert calls, "no stage is given the model"
+    for call in calls:
+        keywords = {keyword.arg for keyword in call.keywords}
+        assert "time_limit" in keywords, f"stage at line {call.lineno} has no limit"

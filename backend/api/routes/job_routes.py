@@ -14,12 +14,14 @@ router = APIRouter(prefix="/api/projects/{project_id}")
 
 
 def _http_error(error: JobRejected) -> HTTPException:
-    """A stable code and, for an invalid plan, the location and type of each error:
-    `{"code": "invalid_scenario", "errors": [{"location": ["steps", 0, "spoken"],
-    "type": "too_few_words", "message": "…"}]}`. Never an exception's text."""
+    """A stable code and, for an invalid plan, the location and type of its first
+    errors and how many there are: `{"code": "invalid_scenario", "errors":
+    [{"location": ["steps", 0, "spoken"], "type": "too_few_words", "message": "…"}],
+    "error_count": 1}`. Never an exception's text."""
     detail: dict[str, Any] = {"code": error.code}
     if error.errors is not None:
         detail["errors"] = error.errors
+        detail["error_count"] = error.error_count
     return HTTPException(error.status, detail=detail)
 
 

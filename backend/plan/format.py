@@ -36,15 +36,30 @@ MIN_SPOKEN_WORDS = 5  # the voice garbles shorter sentences (decision 0011)
 MAX_BOOKEND_CHARACTERS = 160  # about 9 s of speech (decision 0014)
 SPARE_SECONDS = 3  # still time a step may keep beyond its narration
 BOOKENDS = ("intro", "outro")
+# Bounds on what the API accepts, far above real plans (decision 0015): they keep
+# the validation of one request short, as it runs on the API's event loop.
+MAX_LABEL_CHARACTERS = 200  # titles; the prompt asks for at most eight words
+MAX_NOTE_CHARACTERS = 500  # a zoom target or the reason of a cut
+MAX_SPEECH_CHARACTERS = 2000  # a narration or a spoken text: about 110 s of voice
+MAX_PARTS = 100  # steps, and cuts: one every 3 s of a 300 s recording
 
 Seconds = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0)]
 # Read from the plan job's row or from `still.json`: JSON arrays, hence not strict.
 STILL_PASSAGES = TypeAdapter(list[tuple[Seconds, Seconds]])
 
 
+_WORD_CHARACTER = re.compile(r"\w")
+
+
 def spoken_words(text: str) -> int:
-    """As in the frontend, frontend/src/spokenWords.ts."""
-    return len(re.findall(r"\S*\w\S*", text))
+    """The whitespace-separated chunks with a letter or a digit: "7-Zip" is one
+    word, "!!!" none. As in the frontend, frontend/src/spokenWords.ts.
+
+    Linear in the length of the text. The regex used before, a word character
+    with the non-space characters around it, backtracked quadratically on a long
+    chunk without any word character.
+    """
+    return sum(1 for chunk in text.split() if _WORD_CHARACTER.search(chunk))
 
 
 def _not_blank(value: str) -> str:
@@ -72,8 +87,14 @@ def _short(value: str) -> str:
     return value
 
 
-Text = Annotated[str, AfterValidator(_not_blank)]
-Spoken = Annotated[str, AfterValidator(_not_blank), AfterValidator(_sayable)]
+# Pydantic checks `max_length` before the validators, so no rule ever reads a
+# longer text.
+Label = Annotated[str, Field(max_length=MAX_LABEL_CHARACTERS)]
+Note = Annotated[str, Field(max_length=MAX_NOTE_CHARACTERS)]
+LongText = Annotated[str, Field(max_length=MAX_SPEECH_CHARACTERS)]
+Title = Annotated[Label, AfterValidator(_not_blank)]
+Narration = Annotated[LongText, AfterValidator(_not_blank)]
+Spoken = Annotated[LongText, AfterValidator(_not_blank), AfterValidator(_sayable)]
 
 
 class _Part(BaseModel):
@@ -86,7 +107,7 @@ class _Part(BaseModel):
 class Speech(_Part):
     """The intro or the conclusion: said on a card, not on the recording."""
 
-    narration: Text
+    narration: Narration
     spoken: Annotated[Spoken, AfterValidator(_short)]
 
 
@@ -95,7 +116,7 @@ class Cut(_Part):
 
     start: Seconds
     end: Seconds
-    reason: str
+    reason: Note
 
     @model_validator(mode="after")
     def _ends_after_start(self) -> Self:
@@ -108,10 +129,10 @@ class Step(_Part):
 
     start: Seconds
     end: Seconds
-    title: Text
-    narration: Text
+    title: Title
+    narration: Narration
     spoken: Spoken
-    zoom: str
+    zoom: Note
 
     @property
     def speech_seconds(self) -> float:
@@ -140,9 +161,9 @@ def _check_interval(start: float, end: float) -> None:
 class Plan(_Part):
     """Steps and cuts cover the recording exactly once, in order."""
 
-    title: Text
-    steps: list[Step]
-    cuts: list[Cut]
+    title: Title
+    steps: Annotated[list[Step], Field(max_length=MAX_PARTS)]
+    cuts: Annotated[list[Cut], Field(max_length=MAX_PARTS)]
     # Optional, so that plans made before decision 0014 stay valid.
     intro: Speech | None = None
     outro: Speech | None = None

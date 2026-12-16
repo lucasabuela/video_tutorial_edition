@@ -21,6 +21,9 @@ from backend.plan.format import (
     validate_plan,
 )
 
+# A plan can break hundreds of rules at once; the first ones are enough to fix it.
+MAX_REPORTED_ERRORS = 50
+
 
 class JobRejected(Exception):
     def __init__(
@@ -32,7 +35,9 @@ class JobRejected(Exception):
         self.code = code
         self.status = status
         # Built by code from the plan's rules, never from an exception's text.
-        self.errors = errors
+        # Only the first `MAX_REPORTED_ERRORS` are kept; `error_count` counts all.
+        self.errors = None if errors is None else errors[:MAX_REPORTED_ERRORS]
+        self.error_count = None if errors is None else len(errors)
 
 
 @dataclass(frozen=True)

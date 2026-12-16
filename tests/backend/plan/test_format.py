@@ -1,15 +1,22 @@
 """The plan format and its rules (decision 0015)."""
 
+import re
+import time
 from typing import Any
 
 import pytest
 
 from backend.plan.format import (
+    MAX_LABEL_CHARACTERS,
+    MAX_NOTE_CHARACTERS,
+    MAX_PARTS,
+    MAX_SPEECH_CHARACTERS,
     STILL_PASSAGES,
     InvalidPlan,
     PlanError,
     RecordingFacts,
     describe,
+    spoken_words,
     tool_parameters,
     validate_plan,
 )
@@ -96,6 +103,78 @@ def test_short_sentence_is_refused(spoken: str, accepted: bool) -> None:
     else:
         (error,) = errors(plan)
         assert (error.location, error.type) == (("steps", 0, "spoken"), "too_few_words")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "   \n\t ",
+        "!!!",
+        "! ? ; …",
+        "Cliquez sur « Close ».",
+        "Installez 7-Zip, puis l'ouvrir",
+        "l\u2019archive d'aujourd\u2019hui -- ok",
+        "Étape 2 : ouvrez « Paramètres » 3,5 fois",
+        "a_b __ _ -_-",
+        "🚀 🚀go 🎉🎉 \uff12 \u0663",
+        "x\u00a0y\u2003z",  # non-breaking and em spaces separate words
+        "!" * 300 + " mot " + "?" * 300,
+    ],
+)
+def test_words_are_counted_as_before(text: str) -> None:
+    """The regex used before, quadratic on long punctuation, counted the same."""
+    assert spoken_words(text) == len(re.findall(r"\S*\w\S*", text))
+
+
+def test_a_long_text_without_words_is_counted_quickly() -> None:
+    """The API runs this on its event loop: it must stay linear."""
+    started = time.perf_counter()
+    assert spoken_words("!" * 200_000) == 0
+    plan = valid_plan()
+    plan["steps"][0]["spoken"] = "!" * 200_000
+    (error,) = errors(plan)
+    assert error.type == "string_too_long"
+    assert time.perf_counter() - started < 0.5
+
+
+@pytest.mark.parametrize(
+    ("location", "limit"),
+    [
+        (("title",), MAX_LABEL_CHARACTERS),
+        (("steps", 0, "title"), MAX_LABEL_CHARACTERS),
+        (("steps", 0, "narration"), MAX_SPEECH_CHARACTERS),
+        (("steps", 0, "spoken"), MAX_SPEECH_CHARACTERS),
+        (("steps", 0, "zoom"), MAX_NOTE_CHARACTERS),
+        (("cuts", 0, "reason"), MAX_NOTE_CHARACTERS),
+        (("intro", "narration"), MAX_SPEECH_CHARACTERS),
+    ],
+)
+def test_texts_have_a_length_limit(location: tuple[Any, ...], limit: int) -> None:
+    plan = plan_with_cards()
+    plan["steps"][0]["end"] = 119  # long enough for the longest speech
+    plan["cuts"] = [{"start": 119, "end": 120, "reason": "attente"}]
+    recording = RecordingFacts(120, None)
+    parent: Any = plan
+    for key in location[:-1]:
+        parent = parent[key]
+    # Words, so that only the length is wrong.
+    parent[location[-1]] = ("mot " * limit)[:limit]
+    validate_plan(plan, recording)
+    parent[location[-1]] += "s"
+    assert [(error.location, error.type) for error in errors(plan, recording)] == [
+        (location, "string_too_long")
+    ]
+
+
+@pytest.mark.parametrize("group", ["steps", "cuts"])
+def test_steps_and_cuts_have_a_count_limit(group: str) -> None:
+    plan = valid_plan()
+    part = plan["steps"][0] if group == "steps" else {"start": 2, "end": 3}
+    plan[group] = [{**part, "reason": "fin"}] * (MAX_PARTS + 1)
+    assert [(error.location, error.type) for error in errors(plan)] == [
+        ((group,), "too_long")
+    ]
 
 
 def test_intro_and_conclusion_are_optional_but_checked() -> None:

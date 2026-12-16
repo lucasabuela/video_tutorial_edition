@@ -1,13 +1,24 @@
 #!/opt/tts/bin/python
 """Transcribe a French WAV file locally with faster-whisper: listen INPUT.wav"""
 
+import subprocess
 import sys
 
 if len(sys.argv) != 2:
     raise SystemExit("Usage: listen INPUT.wav")
 
+import numpy as np
 from faster_whisper import WhisperModel
 
+raw = subprocess.run(
+    [
+        *("ffmpeg", "-v", "error", "-i", sys.argv[1]),
+        *("-f", "f32le", "-ac", "1", "-ar", "16000", "-"),
+    ],
+    capture_output=True,
+    check=True,
+).stdout
+audio = np.frombuffer(raw, dtype="<f4").copy()
 model = WhisperModel("small", device="cpu", compute_type="int8")
-segments, _ = model.transcribe(sys.argv[1], language="fr", beam_size=5)
+segments, _ = model.transcribe(audio, language="fr", beam_size=5)
 print(" ".join(segment.text.strip() for segment in segments if segment.text.strip()))

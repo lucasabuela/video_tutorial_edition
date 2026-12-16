@@ -1,0 +1,2 @@
+- [Worktree pre-commit needs frontend deps](worktree-precommit-needs-frontend-deps.md) — run `npm --prefix frontend ci` before pre-commit in a fresh worktree
+- [PR artifact tied to head](pr-artifact-tied-to-head.md) — `gh pr-artifact list` is empty after a push: use `--commit all`, `view N --json body`

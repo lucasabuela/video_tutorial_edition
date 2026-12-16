@@ -1,6 +1,7 @@
 """Durable queue. Transactions never span agent or rendering work."""
 
 import asyncio
+import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -8,17 +9,39 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database.engine import Sessions
 from backend.database.models import JobRow, ProjectRow, RecordingRow
 from backend.pilot_fixture import pilot_accepts
+from backend.plan.format import (
+    STILL_PASSAGES,
+    InvalidPlan,
+    RecordingFacts,
+    validate_plan,
+)
+
+logger = logging.getLogger(__name__)
+
+# A plan can break hundreds of rules at once; the first ones are enough to fix it.
+MAX_REPORTED_ERRORS = 50
 
 
 class JobRejected(Exception):
-    def __init__(self, code: str, status: int = 409) -> None:
+    def __init__(
+        self,
+        code: str,
+        status: int = 409,
+        errors: list[dict[str, Any]] | None = None,
+    ) -> None:
         self.code = code
         self.status = status
+        # Built by code from the plan's rules, never from an exception's text.
+        # Only the first `MAX_REPORTED_ERRORS` are kept; `error_count` counts all.
+        self.errors = None if errors is None else errors[:MAX_REPORTED_ERRORS]
+        self.error_count = None if errors is None else len(errors)
 
 
 @dataclass(frozen=True)
@@ -40,6 +63,9 @@ class ClaimedJob:
     source_sha256: str
     parent_artifact_path: Path | None
     lease_token: UUID
+    # The parent plan job's, for an edit: voice.py uses them instead of measuring
+    # them again. None when unknown (see `stored_still_passages`).
+    still_passages: list[tuple[float, float]] | None = None
 
 
 def _view(row: JobRow) -> dict[str, Any]:
@@ -57,6 +83,53 @@ def _view(row: JobRow) -> dict[str, Any]:
         if row.status == "succeeded" and row.kind != "plan"
         else None,
     )
+
+
+def stored_still_passages(plan_job: JobRow) -> list[tuple[float, float]] | None:
+    """The still passages saved on a plan job, or None when they are unknown.
+
+    Unknown means saved before decision 0015 (NULL) or unreadable: the worker
+    checked them before saving, so an unreadable value is a server fault the user
+    cannot fix. The waiting rule is then skipped here, and voice.py measures them
+    again, rather than refusing every edit of that plan.
+    """
+    if plan_job.still_passages is None:
+        return None
+    try:
+        return STILL_PASSAGES.validate_python(plan_job.still_passages)
+    except ValidationError:
+        # The type of the value only: never the stored content.
+        logger.error(
+            "Plan job %s has unreadable still passages (%s); waiting not checked",
+            plan_job.id,
+            type(plan_job.still_passages).__name__,
+        )
+        return None
+
+
+async def _checked_plan(
+    session: AsyncSession,
+    project: ProjectRow,
+    parent: JobRow,
+    scenario: dict[str, Any],
+) -> dict[str, Any]:
+    """Check the user's plan against the facts of its recording, before saving it.
+
+    The still passages are those the plan job measured; a plan job made before
+    decision 0015 has none, and the rule about waiting is then skipped.
+    """
+    recording = await session.get(RecordingRow, project.recording_id)
+    assert recording is not None
+    still = stored_still_passages(parent)
+    try:
+        plan = validate_plan(
+            scenario, RecordingFacts(recording.duration_seconds, still)
+        )
+    except InvalidPlan as error:
+        raise JobRejected(
+            "invalid_scenario", 422, [item.as_data() for item in error.errors]
+        ) from None
+    return plan.as_data()
 
 
 class JobService:
@@ -145,6 +218,8 @@ class JobService:
                     raise JobRejected("scenario_required", 422)
                 if not scenario:
                     raise JobRejected("invalid_scenario", 422)
+                if kind == "edit":
+                    scenario = await _checked_plan(session, project, parent, scenario)
                 if kind == "revise" and not instruction:
                     raise JobRejected("instruction_required", 422)
             elif parent_id is not None:
@@ -194,6 +269,9 @@ class JobService:
                 if parent and parent.artifact_path
                 else None,
                 row.lease_token,
+                stored_still_passages(parent)
+                if parent and parent.kind == "plan"
+                else None,
             )
 
     async def _change(self, claim: ClaimedJob, **values: Any) -> None:
@@ -260,6 +338,7 @@ class JobService:
         scenario: dict[str, Any],
         artifact_path: Path,
         estimated_dollars: float | None = None,
+        still_passages: list[tuple[float, float]] | None = None,
     ) -> None:
         path = await asyncio.to_thread(artifact_path.resolve)
         if not path.is_relative_to(self.artifact_dir) or not path.is_dir():
@@ -274,6 +353,9 @@ class JobService:
             scenario=scenario,
             artifact_path=path.relative_to(self.artifact_dir).as_posix(),
             estimated_dollars=estimated_dollars,
+            still_passages=None
+            if still_passages is None
+            else [[start, end] for start, end in still_passages],
         )
 
     async def fail(self, claim: ClaimedJob, error: str = "generation_failed") -> None:

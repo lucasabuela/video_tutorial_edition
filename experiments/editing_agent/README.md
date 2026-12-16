@@ -45,13 +45,19 @@ The model's commands run in a container without network, capabilities or secrets
 
 ## Worker CLI and saved revisions
 
+The plan format and its rules are the backend's (`backend/plan/format.py`,
+decision 0015): the scripts import them through `backend_path.py`. `plan.py` also
+writes `still.json`, which the worker keeps on the plan job and gives back to
+`voice.py --still` for the edit; without `--still`, `voice.py` measures the still
+passages again with ffmpeg.
+
 Planning and voice retain the Aristote/Qwen default. Pass `--model gpt-6.1-terra`
 to either stage to use the shared OpenAI Responses adapter:
 
 ```sh
 uv run python experiments/editing_agent/plan.py SOURCE OUTPUT --model gpt-6.1-terra
 uv run python experiments/editing_agent/plan.py SOURCE --validate-only PLAN.json
-uv run python experiments/editing_agent/voice.py SOURCE PLAN.json OUTPUT --mascot --model gpt-6.1-terra
+uv run python experiments/editing_agent/voice.py SOURCE PLAN.json OUTPUT --mascot --still PLAN_OUTPUT/still.json --model gpt-6.1-terra
 uv run python experiments/editing_agent/trial.py free --project VOICE_OUTPUT --model gpt-6.1-terra --output NEW_OUTPUT
 uv run python experiments/editing_agent/trial.py free --revise-from PRIOR_OUTPUT --revision-request "Requested changes" --model gpt-6.1-terra --output NEW_OUTPUT
 uv run python experiments/editing_agent/trial.py free --rerender-from PRIOR_OUTPUT --output NEW_OUTPUT

@@ -16,6 +16,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import backend_path  # noqa: F401  (before `backend`)
 from trial import (
     ARISTOTE_MODEL,
     HERE,
@@ -31,41 +32,25 @@ from trial import (
     tool,
 )
 
+from backend.plan.format import (
+    InvalidPlan,
+    Plan,
+    RecordingFacts,
+    tool_parameters,
+    validate_plan,
+)
+
 MAX_CALLS = 15
 MAX_FRAMES = 100
 OVERVIEW_STEP = 3  # seconds between the frames sent at first, at most
 END_MARGIN = 1  # seconds left out at the end of the overview
 FRAME_WIDTH = 1280  # wider frames are scaled down before they are sent
-TOLERANCE = 0.11  # seconds
-CHARACTERS_PER_SECOND = 18
-MIN_SPOKEN_WORDS = 5  # the voice garbles shorter sentences
-# The intro and the conclusion stay short: viewers skip a long introduction.
-MAX_BOOKEND_CHARACTERS = 160  # about 9 s of speech
-BOOKENDS = ("intro", "outro")
-
 STILL_SECONDS = 2  # shorter still passages are normal
-SPARE_SECONDS = 3  # still time a step may keep beyond its narration
+# Saved for the worker, which keeps them on the plan job: the API checks the user's
+# corrections against them without running ffmpeg (decision 0015).
+STILL_FILE = "still.json"
 
-NUMBER, STRING = {"type": "number"}, {"type": "string"}
-
-
-SPEECH = {
-    "type": "object",
-    "properties": {"narration": STRING, "spoken": STRING},
-    "required": ["narration", "spoken"],
-}
-
-
-def items(**properties: Any) -> dict[str, Any]:
-    return {
-        "type": "array",
-        "items": {
-            "type": "object",
-            "properties": properties,
-            "required": list(properties),
-        },
-    }
-
+NUMBER = {"type": "number"}
 
 TOOLS = [
     tool(
@@ -73,21 +58,11 @@ TOOLS = [
         "Look at up to 8 frames, at times in seconds.",
         times={"type": "array", "items": NUMBER},
     ),
+    # The format is the backend's: see backend/plan/format.py.
     tool(
         "submit",
         "Hand in the plan. Code checks it; errors are returned to you.",
-        title=STRING,
-        steps=items(
-            start=NUMBER,
-            end=NUMBER,
-            title=STRING,
-            narration=STRING,
-            spoken=STRING,
-            zoom=STRING,
-        ),
-        cuts=items(start=NUMBER, end=NUMBER, reason=STRING),
-        intro=SPEECH,
-        outro=SPEECH,
+        **tool_parameters()["properties"],
     ),
 ]
 
@@ -109,122 +84,15 @@ def still_passages(video: Path) -> list[tuple[float, float]]:
     return [(float(a), float(b)) for a, b in zip(starts, ends, strict=False)]
 
 
-def too_short(spoken: str) -> bool:
-    """As in the frontend, frontend/src/spokenWords.ts."""
-    return len(re.findall(r"\S*\w\S*", spoken)) < MIN_SPOKEN_WORDS
-
-
-def bookend_errors(plan: dict[str, Any]) -> list[str]:
-    """The intro and the conclusion are optional, so that older plans stay valid."""
-    errors = []
-    for name in BOOKENDS:
-        if name not in plan:
-            continue
-        part = plan[name]
-        if not isinstance(part, dict) or any(
-            not isinstance(part.get(field), str) for field in ("narration", "spoken")
-        ):
-            errors.append(f"{name} must have narration and spoken texts")
-            continue
-        for field in ("narration", "spoken"):
-            if not part[field].strip():
-                errors.append(f"{name}: {field} is empty")
-        if too_short(part["spoken"]):
-            errors.append(
-                f"{name}: spoken needs at least {MIN_SPOKEN_WORDS} words, the voice "
-                "garbles shorter sentences"
-            )
-        if len(part["spoken"]) > MAX_BOOKEND_CHARACTERS:
-            errors.append(
-                f"{name}: spoken has more than {MAX_BOOKEND_CHARACTERS} characters, "
-                "keep it short"
-            )
-    return errors
-
-
 def plan_errors(
-    plan: dict[str, Any], duration: float, still: list[tuple[float, float]]
-) -> list[str]:
-    """Steps and cuts must cover the recording exactly once."""
-    errors = bookend_errors(plan)
-    if not plan["steps"]:
-        errors.append("there is no step")
-    for i, step in enumerate(plan["steps"], 1):
-        for field in ("title", "narration", "spoken"):
-            if not step[field].strip():
-                errors.append(f"step {i}: {field} is empty")
-        if too_short(step["spoken"]):
-            errors.append(
-                f"step {i}: spoken needs at least {MIN_SPOKEN_WORDS} words, the voice "
-                "garbles shorter sentences"
-            )
-        length = step["end"] - step["start"]
-        speech = len(step["spoken"]) / CHARACTERS_PER_SECOND
-        if speech > 2 * length + 1:
-            errors.append(
-                f"step {i}: about {speech:.0f} s of speech for {length:.1f} s of video"
-            )
-        waiting = sum(
-            max(0, min(step["end"], end) - max(step["start"], start))
-            for start, end in still
-        )
-        if min(waiting, length - speech) > SPARE_SECONDS:
-            errors.append(
-                f"step {i} lasts {length:.1f} s, {waiting:.1f} s of it still, for "
-                f"about {speech:.0f} s of speech: cut the useless waiting, and split "
-                "the step if needed"
-            )
-    position = 0.0
-    for part in sorted(plan["steps"] + plan["cuts"], key=lambda part: part["start"]):
-        if part["end"] <= part["start"]:
-            errors.append(f"{part['start']}-{part['end']}: the end is not after")
-        if abs(part["start"] - position) > TOLERANCE:
-            errors.append(f"gap or overlap between {position} and {part['start']} s")
-        position = part["end"]
-    if abs(position - duration) > TOLERANCE:
-        errors.append(f"the plan ends at {position} s, the recording at {duration} s")
-    return errors
-
-
-def validate_plan(
     plan: Any, duration: float, still: list[tuple[float, float]]
 ) -> list[str]:
-    """Validate the external JSON shape before applying timing checks."""
-    import math
-
-    if (
-        not isinstance(plan, dict)
-        or not isinstance(plan.get("title"), str)
-        or not plan["title"].strip()
-    ):
-        return ["plan must be an object with a nonempty title"]
-    for group, fields in (
-        ("steps", ("title", "narration", "spoken", "zoom")),
-        ("cuts", ("reason",)),
-    ):
-        if not isinstance(plan.get(group), list):
-            return [f"{group} must be an array"]
-        for index, part in enumerate(plan[group], 1):
-            if not isinstance(part, dict):
-                return [f"{group} {index} must be an object"]
-            for field in ("start", "end"):
-                value = part.get(field)
-                if (
-                    isinstance(value, bool)
-                    or not isinstance(value, (int, float))
-                    or not math.isfinite(value)
-                    or not 0 <= value <= duration + TOLERANCE
-                ):
-                    return [f"{group} {index}: invalid {field}"]
-            if any(not isinstance(part.get(field), str) for field in fields):
-                return [f"{group} {index}: missing or invalid text field"]
-            if (
-                group == "steps"
-                and index > 1
-                and part["start"] <= plan[group][index - 2]["start"]
-            ):
-                return ["steps must be in chronological order"]
-    return plan_errors(plan, duration, still)
+    """The backend's errors, as text for the model or the terminal."""
+    try:
+        validate_plan(plan, RecordingFacts(duration, still))
+    except InvalidPlan as error:
+        return [str(item) for item in error.errors]
+    return []
 
 
 def frames(video: Path, times: list[float]) -> list[dict[str, Any]]:
@@ -295,7 +163,7 @@ def main() -> None:
     options = parser.parse_args()
     if options.validate_only:
         try:
-            errors = validate_plan(
+            errors = plan_errors(
                 json.loads(options.validate_only.read_text()),
                 media_duration(options.video),
                 still_passages(options.video),
@@ -322,6 +190,8 @@ def main() -> None:
         ).stdout
     )
     still = still_passages(options.video)
+    options.output.mkdir(parents=True, exist_ok=True)
+    (options.output / STILL_FILE).write_text(json.dumps(still))
     facts = f"The recording lasts {duration:.1f} s. Still passages, in seconds: "
     facts += ", ".join(f"{start:.1f}-{end:.1f}" for start, end in still) or "none"
     reviewed = False
@@ -337,7 +207,6 @@ def main() -> None:
             ],
         },
     ]
-    options.output.mkdir(parents=True, exist_ok=True)
     tokens = {"input": 0, "cached": 0, "output": 0}
     for call_number in range(1, MAX_CALLS + 1):
         check_budget(options.model, tokens, messages)
@@ -371,7 +240,7 @@ def main() -> None:
                     sent += len(times)
                     images += frames(options.video, times)
                     text = "The frames are in the next message."
-                elif errors := validate_plan(args, duration, still):
+                elif errors := plan_errors(args, duration, still):
                     text = "Rejected:\n- " + "\n- ".join(errors)
                 elif not reviewed and (
                     times := review_times(args["steps"], duration, MAX_FRAMES - sent)
@@ -392,8 +261,13 @@ def main() -> None:
                     )
                 else:
                     # Reviewed, or no frame left to review it with: a valid plan is
-                    # accepted rather than rejected until the call limit.
-                    plan = json.dumps(args, ensure_ascii=False, indent=2)
+                    # accepted rather than rejected until the call limit. Saved as the
+                    # backend reads it: unknown fields dropped.
+                    plan = json.dumps(
+                        Plan.model_validate(args).as_data(),
+                        ensure_ascii=False,
+                        indent=2,
+                    )
                     (options.output / "plan.json").write_text(plan)
                     (options.output / "result.json").write_text(
                         (options.output / "plan-result.json").read_text()

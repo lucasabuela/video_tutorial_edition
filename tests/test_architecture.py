@@ -22,6 +22,18 @@ FORBIDDEN = {
         "starlette",
     },
     "backend/services": {"backend.api", "fastapi", "starlette"},
+    # The editing scripts import it outside the backend's process (decision 0015).
+    "backend/plan": {
+        "agent",
+        "backend.api",
+        "backend.database",
+        "backend.rendering",
+        "backend.services",
+        "backend.worker",
+        "fastapi",
+        "sqlalchemy",
+        "starlette",
+    },
 }
 
 
@@ -83,6 +95,8 @@ def test_package_boundaries(directory: str) -> None:
             "backend.database",
             "backend/database",
         ),
+        ("from ..database import engine", "backend.plan", "backend/plan"),
+        ("from sqlalchemy import select", "backend.plan", "backend/plan"),
     ],
 )
 def test_forbidden_imports_are_detected(

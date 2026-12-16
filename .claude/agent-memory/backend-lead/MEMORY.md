@@ -1,0 +1,1 @@
+- [Worktree pre-commit needs frontend deps](worktree-precommit-needs-frontend-deps.md) — run `npm --prefix frontend ci` before pre-commit in a fresh worktree

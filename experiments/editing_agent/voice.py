@@ -19,6 +19,8 @@ import re
 import shlex
 import shutil
 import subprocess
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,6 +37,7 @@ from trial import (
     call_model,
     call_provider,
     check_budget,
+    connection_reason,
     event,
     make_client,
     media_duration,
@@ -50,6 +53,7 @@ TRANSCRIBER = "gpt-4o-transcribe"
 # Without an OpenAI key: OpenAI's open model, through Hugging Face.
 HF_TRANSCRIBER = "openai/whisper-large-v3"
 HF_URL = "https://router.huggingface.co/hf-inference/models/"
+HF_ATTEMPTS = 4  # about 30 s in all: a model can answer 503 while it loads
 MAX_SPELLINGS = 3  # the plan's, then two by the model
 MIN_SIMILARITY = 0.75  # lower: words are missing; names are always misheard a little
 LEAD, TAIL = 0.3, 0.4  # seconds of silence around the voice of a step
@@ -101,8 +105,22 @@ class HuggingFaceTranscriber:
                 "Content-Type": "application/json",
             },
         )
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return SimpleNamespace(text=json.load(response)["text"])
+        for attempt in range(1, HF_ATTEMPTS + 1):
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    return SimpleNamespace(text=json.load(response)["text"])
+            except urllib.error.HTTPError as error:
+                retry = error.code == 429 or error.code >= 500
+                if not retry or attempt == HF_ATTEMPTS:
+                    event("provider", "request_failed", status=error.code)
+                    raise
+            except (urllib.error.URLError, TimeoutError) as error:
+                if attempt == HF_ATTEMPTS:
+                    reason = connection_reason(error)
+                    event("provider", "connection_failed", reason=reason)
+                    raise
+            time.sleep(2**attempt)
+        raise AssertionError("unreachable")
 
 
 def make_transcriber() -> Any:

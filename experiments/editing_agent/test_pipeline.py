@@ -435,3 +435,31 @@ def test_model_stages_get_the_model_time_limit():
     for call in calls:
         keywords = {keyword.arg for keyword in call.keywords}
         assert "time_limit" in keywords, f"stage at line {call.lineno} has no limit"
+
+
+def test_huggingface_retries_a_transient_error(tmp_path, capsys):
+    """A 503 while Whisper loads must not fail the job; the last failure is reported."""
+    import io
+    import urllib.error
+
+    from voice import HuggingFaceTranscriber
+
+    sound = tmp_path / "1.wav"
+    sound.write_bytes(b"RIFF")
+    busy = urllib.error.HTTPError("url", 503, "loading", {}, None)
+    answer = io.BytesIO(b'{"text": "Cliquez"}')
+    transcriber = HuggingFaceTranscriber("token")
+    with (
+        patch("voice.urllib.request.urlopen", side_effect=[busy, answer]),
+        patch("voice.time.sleep"),
+    ):
+        heard = transcriber.create(model="m", file=sound, language="fr", timeout=60)
+    assert heard.text == "Cliquez"
+
+    with (
+        patch("voice.urllib.request.urlopen", side_effect=busy),
+        patch("voice.time.sleep"),
+        pytest.raises(urllib.error.HTTPError),
+    ):
+        transcriber.create(model="m", file=sound, language="fr", timeout=60)
+    assert '"status": 503' in capsys.readouterr().out

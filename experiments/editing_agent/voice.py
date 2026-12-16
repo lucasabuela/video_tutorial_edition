@@ -1,8 +1,8 @@
 """Code records and checks the voice-over of a plan, then fits the picture to it.
 
 The voice is made offline in a container. Each sound is transcribed, whatever the
-model, by OpenAI if OPENAI_API_KEY is set, otherwise by Whisper through Hugging Face
-with HF_TOKEN, and compared with its step.
+model, by OpenAI if OPENAI_API_KEY targets OpenAI, otherwise by Whisper through
+Hugging Face with HF_TOKEN, otherwise by local Whisper in the voice container.
 
 Writes to OUTPUT_DIR the voice of each step, `base.mp4` and `brief.md`, ready for
 `trial.py --project OUTPUT_DIR`.
@@ -31,6 +31,7 @@ from sandbox import Sandbox
 from trial import (
     ARISTOTE_MODEL,
     HERE,
+    OPENAI_URL,
     ROOT,
     ToolTrace,
     add_usage,
@@ -123,14 +124,36 @@ class HuggingFaceTranscriber:
         raise AssertionError("unreachable")
 
 
-def make_transcriber() -> Any:
-    """OpenAI's client if OPENAI_API_KEY is set, otherwise Hugging Face's Whisper."""
+class LocalSandboxTranscriber:
+    """Offline Whisper inside the voice sandbox container."""
+
+    def __init__(self, sandbox: Sandbox) -> None:
+        self.sandbox = sandbox
+        self.audio = SimpleNamespace(transcriptions=SimpleNamespace(create=self.create))
+
+    def create(
+        self, *, model: str, file: Path, language: str, timeout: float
+    ) -> SimpleNamespace:
+        remote = f"/work/voice/{file.name}"
+        code, text = self.sandbox.bash(
+            f"listen {shlex.quote(remote)}", timeout=int(timeout)
+        )
+        if code:
+            raise RuntimeError(f"local transcription failed: {text}")
+        return SimpleNamespace(text=text.strip())
+
+
+def make_transcriber(sandbox: Sandbox | None = None) -> Any:
+    """OpenAI if OPENAI_API_KEY targets OpenAI, else HF_TOKEN, else local Whisper."""
     settings = {**dotenv_values(ROOT / ".env"), **os.environ}
-    if settings.get("OPENAI_API_KEY"):
+    base_url = (settings.get("OPENAI_BASE_URL") or "").strip().rstrip("/") or OPENAI_URL
+    if settings.get("OPENAI_API_KEY") and base_url == OPENAI_URL:
         client, _ = openai_client()
         return client
     if token := settings.get("HF_TOKEN"):
         return HuggingFaceTranscriber(token)
+    if sandbox is not None:
+        return LocalSandboxTranscriber(sandbox)
     raise SystemExit("Set OPENAI_API_KEY or HF_TOKEN in .env, at the repository root.")
 
 
@@ -223,11 +246,21 @@ def record(
     speller = Speller(client, model, output)
     save_usage(output, "voice", model, speller.tokens, 0)
     with Sandbox(video, image=IMAGE) as sandbox:
-        code, message = sandbox.bash("command -v say && mkdir -p voice")
+        active_transcriber = (
+            transcriber if transcriber is not None else make_transcriber(sandbox)
+        )
+        check = (
+            "command -v say && command -v listen && mkdir -p voice"
+            if isinstance(active_transcriber, LocalSandboxTranscriber)
+            else "command -v say && mkdir -p voice"
+        )
+        code, message = sandbox.bash(check)
         if code:
             raise RuntimeError(f"rebuild the voice image: {message}")
         for number, step in enumerate(steps, 1):
-            score = record_step(number, step, output, sandbox, transcriber, speller)
+            score = record_step(
+                number, step, output, sandbox, active_transcriber, speller
+            )
             event(
                 "voice",
                 f"Verified step {number}",
@@ -352,13 +385,12 @@ def main() -> None:
         print("Voice already recorded: delete the .wav files to make it again.")
     else:
         client = make_client(options.model)
-        transcriber = make_transcriber()
         try:
             record(
                 plan,
                 options.output,
                 client,
-                transcriber,
+                None,
                 options.video,
                 options.model,
             )

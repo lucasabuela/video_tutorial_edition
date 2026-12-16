@@ -62,7 +62,9 @@ services:
       - backend
       - --reload-dir
       - agent
-    environment: *database-env
+    environment:
+      <<: *database-env
+      TUTOGEN_PILOT_ACCEPT_ANY_RECORDING: ${TUTOGEN_PILOT_ACCEPT_ANY_RECORDING:-false}
     ports:
       # No authentication yet: only reachable from this computer.
       - "127.0.0.1:8000:8000"
@@ -119,6 +121,8 @@ services:
       HF_TOKEN: ${HF_TOKEN:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      TUTOGEN_PILOT_MODEL: ${TUTOGEN_PILOT_MODEL:-}
+      TUTOGEN_PILOT_ACCEPT_ANY_RECORDING: ${TUTOGEN_PILOT_ACCEPT_ANY_RECORDING:-false}
       # The daemon resolves sandbox bind mounts on the host, not in this container.
       TUTOGEN_DOCKER_DATA_ROOT: ${PWD}/data
     volumes:

@@ -20,6 +20,7 @@ from sandbox import Sandbox, daemon_path
 from trial import ARISTOTE_MODEL, ToolTrace, add_usage, make_client, save_usage
 from voice import (
     HuggingFaceTranscriber,
+    LocalSandboxTranscriber,
     VoiceRejected,
     make_transcriber,
     record,
@@ -493,3 +494,50 @@ def test_huggingface_retries_a_transient_error(tmp_path, capsys):
     ):
         transcriber.create(model="m", file=sound, language="fr", timeout=60)
     assert '"status": 503' in capsys.readouterr().out
+
+
+def test_pilot_model_respects_explicit_env():
+    from backend.worker import pilot
+
+    with (
+        patch("backend.worker.pilot.dotenv_values", return_value={}),
+        patch.dict(
+            "os.environ",
+            {"OPENAI_API_KEY": "a", "TUTOGEN_PILOT_MODEL": "gemini-2.5-flash"},
+            clear=True,
+        ),
+    ):
+        assert pilot.pilot_model() == "gemini-2.5-flash"
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [
+        {},
+        {
+            "OPENAI_API_KEY": "gemini-key",
+            "OPENAI_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        },
+    ],
+)
+def test_transcriber_falls_back_to_local_sandbox_without_openai_or_hf(keys):
+    sandbox = Sandbox(Path("base.mp4"))
+    with (
+        patch("voice.dotenv_values", return_value={}),
+        patch.dict("os.environ", keys, clear=True),
+    ):
+        transcriber = make_transcriber(sandbox)
+    assert isinstance(transcriber, LocalSandboxTranscriber)
+    assert transcriber.sandbox is sandbox
+
+
+def test_local_sandbox_transcriber_runs_listen(tmp_path):
+    sandbox = SimpleNamespace(bash=lambda cmd, timeout=60: (0, "Cliquez ici\n"))
+    transcriber = LocalSandboxTranscriber(sandbox)  # type: ignore[arg-type]
+    heard = transcriber.create(
+        model="gpt-4o-transcribe",
+        file=tmp_path / "1.wav",
+        language="fr",
+        timeout=60,
+    )
+    assert heard.text == "Cliquez ici"

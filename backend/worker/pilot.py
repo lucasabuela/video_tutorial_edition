@@ -293,8 +293,10 @@ async def script(
 
 
 def pilot_model() -> str:
-    """OpenAI's model if OPENAI_API_KEY is set, otherwise Aristote's."""
+    """Explicit TUTOGEN_PILOT_MODEL, else OpenAI if configured, else Aristote."""
     settings = {**dotenv_values(ROOT / ".env"), **os.environ}
+    if explicit := (settings.get("TUTOGEN_PILOT_MODEL") or "").strip():
+        return explicit
     return OPENAI_MODEL if settings.get("OPENAI_API_KEY") else ARISTOTE_MODEL
 
 
@@ -329,7 +331,7 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
             str(source),
             str(plan_dir),
             *model,
-            time_limit=STAGE_TIMEOUTS[model_name],
+            time_limit=STAGE_TIMEOUTS.get(model_name, STAGE_TIMEOUTS[ARISTOTE_MODEL]),
         )
         await jobs.succeed(
             job,
@@ -373,7 +375,7 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
             "--mascot",
             *model,
             steps=len(scenario["steps"]),
-            time_limit=STAGE_TIMEOUTS[model_name],
+            time_limit=STAGE_TIMEOUTS.get(model_name, STAGE_TIMEOUTS[ARISTOTE_MODEL]),
         )
         costs.append(voice / "result.json")
         options = ("--project", str(voice))
@@ -404,7 +406,7 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
         *options,
         "--output",
         str(render_dir),
-        time_limit=OVERLAYS_TIMEOUTS[model_name],
+        time_limit=OVERLAYS_TIMEOUTS.get(model_name, OVERLAYS_TIMEOUTS[ARISTOTE_MODEL]),
     )
     if read_json(render_dir / "result.json").get("outcome") != "accepted":
         raise PilotError("render_rejected")

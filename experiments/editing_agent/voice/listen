@@ -1,0 +1,13 @@
+#!/opt/tts/bin/python
+"""Transcribe a French WAV file locally with faster-whisper: listen INPUT.wav"""
+
+import sys
+
+if len(sys.argv) != 2:
+    raise SystemExit("Usage: listen INPUT.wav")
+
+from faster_whisper import WhisperModel
+
+model = WhisperModel("small", device="cpu", compute_type="int8")
+segments, _ = model.transcribe(sys.argv[1], language="fr", beam_size=5)
+print(" ".join(segment.text.strip() for segment in segments if segment.text.strip()))

@@ -20,6 +20,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import backend_path  # noqa: F401  (before `backend`)
 import bookends
 from sandbox import Sandbox
 from trial import (
@@ -37,6 +38,8 @@ from trial import (
     request_options,
     save_usage,
 )
+
+from backend.plan.format import InvalidPlan, RecordingFacts, validate_plan
 
 IMAGE = "tutogen-editing-voice"
 # Chosen on our own sounds: it writes nonsense for a badly said sentence, while
@@ -312,14 +315,22 @@ def main() -> None:
     parser.add_argument("--model", default=ARISTOTE_MODEL)
     parser.add_argument("--mascot", action="store_true", help="it says the titles")
     options = parser.parse_args()
-    from plan import still_passages, validate_plan
+    from plan import still_passages
 
-    plan = json.loads(options.plan.read_text())
-    errors = validate_plan(
-        plan, media_duration(options.video), still_passages(options.video)
-    )
-    if errors:
-        raise SystemExit("Invalid plan:\n- " + "\n- ".join(errors))
+    # The API checked it already; this checks it again for a direct run.
+    try:
+        plan = validate_plan(
+            json.loads(options.plan.read_text()),
+            RecordingFacts(
+                media_duration(options.video), still_passages(options.video)
+            ),
+        ).as_data()
+    except InvalidPlan as error:
+        # The worker reads this event and reports `invalid_scenario`.
+        event("voice", "Invalid plan")
+        raise SystemExit(
+            "Invalid plan:\n- " + "\n- ".join(map(str, error.errors))
+        ) from None
     options.output.mkdir(parents=True, exist_ok=True)
     names = [str(i) for i in range(1, len(plan["steps"]) + 1)]
     sounds = [options.output / f"{name}.wav" for name in names + bookends.parts(plan)]

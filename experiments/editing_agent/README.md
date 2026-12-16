@@ -45,6 +45,10 @@ The model's commands run in a container without network, capabilities or secrets
 
 ## Worker CLI and saved revisions
 
+The plan format and its rules are the backend's (`backend/plan/format.py`,
+decision 0015): the scripts import them through `backend_path.py`. `plan.py` also
+writes `still.json`, which the worker keeps on the plan job.
+
 Planning and voice retain the Aristote/Qwen default. Pass `--model gpt-6.1-terra`
 to either stage to use the shared OpenAI Responses adapter:
 

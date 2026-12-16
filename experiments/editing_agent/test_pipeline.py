@@ -1,6 +1,7 @@
 """Offline regression tests for worker-facing pipeline contracts."""
 
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -16,7 +17,7 @@ from backend.worker.pilot import progress, rejected_step
 
 sys.path.insert(0, str(Path(__file__).parent))
 import bookends
-from plan import overview_times, validate_plan
+from plan import overview_times
 from sandbox import Sandbox, daemon_path
 from trial import ARISTOTE_MODEL, ToolTrace, add_usage, make_client, save_usage
 from voice import HERE, VoiceRejected, record, title_sizes, video_size
@@ -41,19 +42,45 @@ def valid_plan():
     }
 
 
-def test_external_plan_validation():
-    assert validate_plan(valid_plan(), 2, []) == []
-    for value in (
-        None,
-        {},
-        {"title": "Test", "steps": None},
-        {"title": "Test", "steps": [None], "cuts": []},
+def test_scripts_import_the_backend_when_run_as_the_worker_does(tmp_path):
+    """The worker runs `python <script>`: the script's folder is on sys.path, not
+    the repository root, and the project is not installed."""
+    env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
+    for script in ("plan.py", "voice.py"):
+        result = subprocess.run(
+            [sys.executable, "-u", str(HERE / script), "--help"],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stderr
+
+
+def test_plan_tool_is_the_backend_format():
+    from plan import TOOLS
+
+    from backend.plan.format import tool_parameters
+
+    assert TOOLS[1]["function"]["parameters"] == tool_parameters()
+
+
+def test_voice_reports_an_invalid_plan_to_the_worker(tmp_path, capsys):
+    import voice
+
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"title": "Test", "steps": [], "cuts": []}))
+    with (
+        patch.object(sys, "argv", ["voice.py", "v.mp4", str(plan), str(tmp_path)]),
+        patch("voice.media_duration", return_value=2),
+        patch("plan.still_passages", return_value=[]),
+        pytest.raises(SystemExit, match="there is no step"),
     ):
-        assert validate_plan(value, 2, [])
-    for value in (True, float("nan"), float("inf"), -1):
-        plan = valid_plan()
-        plan["steps"][0]["start"] = value
-        assert validate_plan(plan, 2, [])
+        voice.main()
+    line = next(
+        line for line in capsys.readouterr().out.splitlines() if "Invalid" in line
+    )
+    assert rejected_step(line, 0) == "invalid_scenario"
 
 
 def test_provider_selection():
@@ -190,16 +217,6 @@ def test_offline_project_references(tmp_path):
     assert project_reference_errors(tmp_path)
 
 
-@pytest.mark.parametrize(
-    ("spoken", "accepted"),
-    [("Cliquez sur « Close ».", False), ("Cliquez sur le bouton « Close ».", True)],
-)
-def test_short_sentence_is_refused(spoken, accepted):
-    plan = valid_plan()
-    plan["steps"][0]["spoken"] = spoken
-    assert (validate_plan(plan, 2, []) == []) is accepted
-
-
 class FakeVoice:
     """The container, the transcriber and the model, with the given transcripts."""
 
@@ -332,10 +349,12 @@ def test_valid_plan_is_accepted_after_view_frames_spend_the_budget(tmp_path):
         patch("plan.subprocess.run", return_value=SimpleNamespace(stdout="200")),
         patch("plan.still_passages", return_value=[]),
         patch("plan.frames", return_value=[]),
-        patch("plan.validate_plan", return_value=[]),
+        patch("plan.plan_errors", return_value=[]),
     ):
         plan.main()
     assert json.loads((out / "plan.json").read_text())["title"] == "Test"
+    # The worker keeps them on the plan job, for the API's checks.
+    assert json.loads((out / "still.json").read_text()) == []
 
 
 def test_review_frames_shrink_to_the_budget_left():
@@ -413,20 +432,6 @@ def plan_with_cards():
     plan["intro"] = {"narration": INTRO, "spoken": INTRO}
     plan["outro"] = {"narration": OUTRO, "spoken": OUTRO}
     return plan
-
-
-def test_intro_and_conclusion_are_optional_but_checked():
-    assert validate_plan(plan_with_cards(), 2, []) == []
-    plan = plan_with_cards()
-    plan["intro"]["spoken"] = "Installez 7-Zip."
-    assert validate_plan(plan, 2, []) == [
-        "intro: spoken needs at least 5 words, the voice garbles shorter sentences"
-    ]
-    plan["outro"] = {"spoken": OUTRO}
-    assert "outro must have narration and spoken texts" in validate_plan(plan, 2, [])
-    plan = plan_with_cards()
-    plan["outro"]["spoken"] = "Vous savez " * 20
-    assert "more than 160 characters" in validate_plan(plan, 2, [])[0]
 
 
 def test_voice_says_the_intro_and_the_conclusion(tmp_path, capsys):

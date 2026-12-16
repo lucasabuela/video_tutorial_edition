@@ -56,20 +56,20 @@ export function failureLabel(code: string | null): string {
     invalid_scenario:
       "Vérifiez les durées, l’ordre des étapes et les champs du scénario.",
     render_rejected: "La vidéo n’a pas passé le contrôle du rendu ou de l’audio.",
-    model_request_rejected: "Le fournisseur a refusé la requête envoyée à Terra.",
-    model_authentication_failed: "Le fournisseur a refusé la clé API de Terra.",
-    model_access_denied: "La clé API ne donne pas accès à Terra.",
-    model_unavailable: "Terra est introuvable chez le fournisseur configuré.",
+    model_request_rejected: "Le service d’IA a refusé la requête.",
+    model_authentication_failed: "Le service d’IA a refusé la clé API.",
+    model_access_denied: "La clé API ne donne pas accès au modèle demandé.",
+    model_unavailable: "Le modèle demandé est introuvable chez le service d’IA.",
     model_rate_limited: "Le fournisseur a atteint sa limite de requêtes ou de quota.",
-    model_provider_failed: "Le fournisseur de Terra a renvoyé une erreur.",
-    model_connection_failed:
-      "Le worker ne parvient pas à joindre le fournisseur de Terra.",
-    model_dns_failed:
-      "Le worker ne parvient pas à résoudre l’adresse du fournisseur de Terra.",
-    model_tls_failed: "Le worker ne parvient pas à établir une connexion TLS avec Terra.",
-    model_proxy_failed: "Le proxy du worker bloque la connexion au fournisseur de Terra.",
-    model_connection_timed_out: "La connexion au fournisseur de Terra a expiré.",
-    model_connection_closed: "La connexion à Terra a été fermée avant sa réponse.",
+    model_provider_failed: "Le service d’IA a renvoyé une erreur.",
+    model_connection_failed: "Le worker ne parvient pas à joindre le service d’IA.",
+    model_dns_failed: "Le worker ne parvient pas à résoudre l’adresse du service d’IA.",
+    model_tls_failed:
+      "Le worker ne parvient pas à établir une connexion TLS avec le service d’IA.",
+    model_proxy_failed: "Le proxy du worker bloque la connexion au service d’IA.",
+    model_connection_timed_out: "La connexion au service d’IA a expiré.",
+    model_connection_closed:
+      "La connexion au service d’IA a été fermée avant sa réponse.",
   };
   return (
     (code && labels[code]) ||

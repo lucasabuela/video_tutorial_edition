@@ -1,7 +1,7 @@
 # 0011 — Local Terra editing pilot
 
 - Date: 2026-12-13
-- Status: proposed, partly superseded by 0013
+- Status: proposed, partly superseded by 0013 and 0015
 
 ## Context
 

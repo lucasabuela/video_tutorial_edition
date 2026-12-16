@@ -104,11 +104,17 @@ flowchart LR
     tools["Offline Docker · Pocket TTS, HyperFrames"]
 
     ui <-->|"run status and tool calls"| api
-    api <-->|"enqueue and read"| db
+    api <-->|"check the plan, enqueue and read"| db
     worker <-->|"claim and write events"| db
     worker <-->|"model calls"| model
     worker <-->|"checked tools"| tools
 ```
+
+The backend owns the plan format (`backend/plan/format.py`, decision 0015). The API
+checks a corrected plan when it queues the edit, against the recording's duration
+and the still passages that the plan job measured and saved; an invalid plan gets a
+422 that names each error, and never reaches the worker. The planning script
+imports the same module and generates the model's `submit` tool from it.
 
 An edit opens and closes on intro and conclusion cards that code draws from the
 approved plan, renders with HyperFrames and joins to the body with ffmpeg; the

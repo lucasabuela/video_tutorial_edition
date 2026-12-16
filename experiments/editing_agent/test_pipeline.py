@@ -18,7 +18,13 @@ sys.path.insert(0, str(Path(__file__).parent))
 from plan import overview_times, validate_plan
 from sandbox import Sandbox, daemon_path
 from trial import ARISTOTE_MODEL, ToolTrace, add_usage, make_client, save_usage
-from voice import VoiceRejected, record, video_size
+from voice import (
+    HuggingFaceTranscriber,
+    VoiceRejected,
+    make_transcriber,
+    record,
+    video_size,
+)
 
 SENTENCE = "Cliquez sur le bouton Close."
 
@@ -53,6 +59,35 @@ def test_external_plan_validation():
         plan = valid_plan()
         plan["steps"][0]["start"] = value
         assert validate_plan(plan, 2, [])
+
+
+@pytest.mark.parametrize(
+    ("keys", "expected"),
+    [
+        ({"OPENAI_API_KEY": "a", "HF_TOKEN": "b"}, "openai"),
+        ({"OPENAI_API_KEY": "a"}, "openai"),
+        ({"HF_TOKEN": "b"}, "huggingface"),
+    ],
+)
+def test_transcriber_prefers_openai(keys, expected):
+    with (
+        patch("voice.dotenv_values", return_value={}),
+        patch("trial.dotenv_values", return_value={}),
+        patch.dict("os.environ", keys, clear=True),
+    ):
+        transcriber = make_transcriber()
+    assert isinstance(transcriber, HuggingFaceTranscriber) == (
+        expected == "huggingface"
+    )
+
+
+def test_transcriber_needs_a_key():
+    with (
+        patch("voice.dotenv_values", return_value={}),
+        patch.dict("os.environ", {}, clear=True),
+        pytest.raises(SystemExit, match="OPENAI_API_KEY or HF_TOKEN"),
+    ):
+        make_transcriber()
 
 
 def test_provider_selection():
@@ -334,20 +369,39 @@ def test_review_frames_shrink_to_the_budget_left():
     assert review_times(steps, 10, 0) == []
 
 
-def test_worker_waits_longer_than_the_trial_can_run():
+@pytest.mark.parametrize("model", ["gpt-6.1-terra", ARISTOTE_MODEL])
+def test_worker_waits_longer_than_the_trial_can_run(model):
     """The worker must let trial.py stop itself and write its results."""
     import trial
 
     from backend.worker import pilot
 
-    slow = pilot.MODEL == trial.ARISTOTE_MODEL
+    slow = model == trial.ARISTOTE_MODEL
     limit = trial.SLOW_MAX_SECONDS if slow else trial.MAX_SECONDS
     call = trial.SLOW_CALL_SECONDS if slow else trial.CALL_SECONDS
     render = trial.RENDER_SECONDS
     # The time limit is checked before each call: one call and the final render can
     # still start just before it.
-    timeout = pilot.OVERLAYS_TIMEOUT
+    timeout = pilot.OVERLAYS_TIMEOUTS[model]
     assert timeout > limit + call + render
+
+
+@pytest.mark.parametrize(
+    ("keys", "expected"),
+    [
+        ({"OPENAI_API_KEY": "a", "ARISTOTE_API_KEY": "b"}, "gpt-6.1-terra"),
+        ({"ARISTOTE_API_KEY": "b"}, ARISTOTE_MODEL),
+        ({}, ARISTOTE_MODEL),
+    ],
+)
+def test_pilot_prefers_openai(keys, expected):
+    from backend.worker import pilot
+
+    with (
+        patch("backend.worker.pilot.dotenv_values", return_value={}),
+        patch.dict("os.environ", keys, clear=True),
+    ):
+        assert pilot.pilot_model() == expected
 
 
 @pytest.mark.parametrize("height", [696, 814])
@@ -387,3 +441,55 @@ def test_video_size_is_measured(tmp_path):
         check=True,
     )
     assert video_size(video) == (1919, 1081)
+
+
+def test_model_stages_get_the_model_time_limit():
+    """Every stage given the model must get that model's time limit, not the default.
+
+    Aristote is slower than OpenAI: the default limit made its stages time out.
+    """
+    import ast
+    import inspect
+
+    from backend.worker import pilot
+
+    tree = ast.parse(inspect.getsource(pilot.execute))
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and getattr(node.func, "id", None) == "script"
+        and any(isinstance(arg, ast.Starred) for arg in node.args)
+    ]
+    assert calls, "no stage is given the model"
+    for call in calls:
+        keywords = {keyword.arg for keyword in call.keywords}
+        assert "time_limit" in keywords, f"stage at line {call.lineno} has no limit"
+
+
+def test_huggingface_retries_a_transient_error(tmp_path, capsys):
+    """A 503 while Whisper loads must not fail the job; the last failure is reported."""
+    import io
+    import urllib.error
+
+    from voice import HuggingFaceTranscriber
+
+    sound = tmp_path / "1.wav"
+    sound.write_bytes(b"RIFF")
+    busy = urllib.error.HTTPError("url", 503, "loading", {}, None)
+    answer = io.BytesIO(b'{"text": "Cliquez"}')
+    transcriber = HuggingFaceTranscriber("token")
+    with (
+        patch("voice.urllib.request.urlopen", side_effect=[busy, answer]),
+        patch("voice.time.sleep"),
+    ):
+        heard = transcriber.create(model="m", file=sound, language="fr", timeout=60)
+    assert heard.text == "Cliquez"
+
+    with (
+        patch("voice.urllib.request.urlopen", side_effect=busy),
+        patch("voice.time.sleep"),
+        pytest.raises(urllib.error.HTTPError),
+    ):
+        transcriber.create(model="m", file=sound, language="fr", timeout=60)
+    assert '"status": 503' in capsys.readouterr().out

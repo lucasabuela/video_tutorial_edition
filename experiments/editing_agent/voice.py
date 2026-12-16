@@ -1,7 +1,8 @@
 """Code records and checks the voice-over of a plan, then fits the picture to it.
 
-The voice is made offline in a container. Each sound is transcribed by OpenAI, which
-needs OPENAI_API_KEY whatever the model, and compared with its step.
+The voice is made offline in a container. Each sound is transcribed, whatever the
+model, by OpenAI if OPENAI_API_KEY is set, otherwise by Whisper through Hugging Face
+with HF_TOKEN, and compared with its step.
 
 Writes to OUTPUT_DIR the voice of each step, `base.mp4` and `brief.md`, ready for
 `trial.py --project OUTPUT_DIR`.
@@ -10,24 +11,33 @@ Usage: uv run python experiments/editing_agent/voice.py VIDEO PLAN OUTPUT_DIR
 """
 
 import argparse
+import base64
 import difflib
 import json
+import os
 import re
 import shlex
 import shutil
 import subprocess
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+from dotenv import dotenv_values
 from sandbox import Sandbox
 from trial import (
     ARISTOTE_MODEL,
     HERE,
+    ROOT,
     ToolTrace,
     add_usage,
     call_model,
     call_provider,
     check_budget,
+    connection_reason,
     event,
     make_client,
     media_duration,
@@ -40,6 +50,10 @@ IMAGE = "tutogen-editing-voice"
 # Chosen on our own sounds: it writes nonsense for a badly said sentence, while
 # gpt-transcribe guesses the right one. See docs/decisions/0011-terra-pilot.md.
 TRANSCRIBER = "gpt-4o-transcribe"
+# Without an OpenAI key: OpenAI's open model, through Hugging Face.
+HF_TRANSCRIBER = "openai/whisper-large-v3"
+HF_URL = "https://router.huggingface.co/hf-inference/models/"
+HF_ATTEMPTS = 4  # about 30 s in all: a model can answer 503 while it loads
 MAX_SPELLINGS = 3  # the plan's, then two by the model
 MIN_SIMILARITY = 0.75  # lower: words are missing; names are always misheard a little
 LEAD, TAIL = 0.3, 0.4  # seconds of silence around the voice of a step
@@ -64,6 +78,60 @@ def transcribe(client: Any, sound: Path) -> str:
         timeout=60,
     )
     return " ".join(heard.text.split())
+
+
+class HuggingFaceTranscriber:
+    """Hugging Face's Whisper, with the interface of OpenAI's `client.audio`.
+
+    The model requested is ignored: it names OpenAI's, absent from Hugging Face.
+    """
+
+    def __init__(self, token: str) -> None:
+        self.token = token
+        self.audio = SimpleNamespace(transcriptions=SimpleNamespace(create=self.create))
+
+    def create(
+        self, *, model: str, file: Path, language: str, timeout: float
+    ) -> SimpleNamespace:
+        body = {
+            "inputs": base64.b64encode(file.read_bytes()).decode(),
+            "parameters": {"generation_parameters": {"language": language}},
+        }
+        request = urllib.request.Request(
+            HF_URL + HF_TRANSCRIBER,
+            data=json.dumps(body).encode(),
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Content-Type": "application/json",
+            },
+        )
+        for attempt in range(1, HF_ATTEMPTS + 1):
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    return SimpleNamespace(text=json.load(response)["text"])
+            except urllib.error.HTTPError as error:
+                retry = error.code == 429 or error.code >= 500
+                if not retry or attempt == HF_ATTEMPTS:
+                    event("provider", "request_failed", status=error.code)
+                    raise
+            except (urllib.error.URLError, TimeoutError) as error:
+                if attempt == HF_ATTEMPTS:
+                    reason = connection_reason(error)
+                    event("provider", "connection_failed", reason=reason)
+                    raise
+            time.sleep(2**attempt)
+        raise AssertionError("unreachable")
+
+
+def make_transcriber() -> Any:
+    """OpenAI's client if OPENAI_API_KEY is set, otherwise Hugging Face's Whisper."""
+    settings = {**dotenv_values(ROOT / ".env"), **os.environ}
+    if settings.get("OPENAI_API_KEY"):
+        client, _ = openai_client()
+        return client
+    if token := settings.get("HF_TOKEN"):
+        return HuggingFaceTranscriber(token)
+    raise SystemExit("Set OPENAI_API_KEY or HF_TOKEN in .env, at the repository root.")
 
 
 def similarity(heard: str, step: dict[str, Any]) -> float:
@@ -284,7 +352,7 @@ def main() -> None:
         print("Voice already recorded: delete the .wav files to make it again.")
     else:
         client = make_client(options.model)
-        transcriber, _ = openai_client()
+        transcriber = make_transcriber()
         try:
             record(
                 plan,

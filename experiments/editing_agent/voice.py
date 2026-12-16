@@ -8,6 +8,10 @@ has them, the intro and conclusion cards (`bookends.py`), ready for
 `trial.py --project OUTPUT_DIR`.
 
 Usage: uv run python experiments/editing_agent/voice.py VIDEO PLAN OUTPUT_DIR
+[--still STILL_JSON]
+
+`--still` gives the still passages that `plan.py` measured (its `still.json`); the
+worker passes them. Without it, an ffmpeg pass over the whole recording finds them.
 """
 
 import argparse
@@ -22,6 +26,7 @@ from typing import Any
 
 import backend_path  # noqa: F401  (before `backend`)
 import bookends
+from pydantic import ValidationError
 from sandbox import Sandbox
 from trial import (
     ARISTOTE_MODEL,
@@ -39,7 +44,12 @@ from trial import (
     save_usage,
 )
 
-from backend.plan.format import InvalidPlan, RecordingFacts, validate_plan
+from backend.plan.format import (
+    STILL_PASSAGES,
+    InvalidPlan,
+    RecordingFacts,
+    validate_plan,
+)
 
 IMAGE = "tutogen-editing-voice"
 # Chosen on our own sounds: it writes nonsense for a badly said sentence, while
@@ -314,16 +324,25 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     parser.add_argument("--model", default=ARISTOTE_MODEL)
     parser.add_argument("--mascot", action="store_true", help="it says the titles")
+    parser.add_argument(
+        "--still", type=Path, help="still passages measured by plan.py (still.json)"
+    )
     options = parser.parse_args()
-    from plan import still_passages
+    if options.still is None:
+        from plan import still_passages
+
+        still = still_passages(options.video)
+    else:
+        try:
+            still = STILL_PASSAGES.validate_json(options.still.read_bytes())
+        except ValidationError:
+            raise SystemExit(f"Invalid still passages in {options.still}") from None
 
     # The API checked it already; this checks it again for a direct run.
     try:
         plan = validate_plan(
             json.loads(options.plan.read_text()),
-            RecordingFacts(
-                media_duration(options.video), still_passages(options.video)
-            ),
+            RecordingFacts(media_duration(options.video), still),
         ).as_data()
     except InvalidPlan as error:
         # The worker reads this event and reports `invalid_scenario`.

@@ -63,6 +63,9 @@ class ClaimedJob:
     source_sha256: str
     parent_artifact_path: Path | None
     lease_token: UUID
+    # The parent plan job's, for an edit: voice.py uses them instead of measuring
+    # them again. None when unknown (see `stored_still_passages`).
+    still_passages: list[tuple[float, float]] | None = None
 
 
 def _view(row: JobRow) -> dict[str, Any]:
@@ -266,6 +269,9 @@ class JobService:
                 if parent and parent.artifact_path
                 else None,
                 row.lease_token,
+                stored_still_passages(parent)
+                if parent and parent.kind == "plan"
+                else None,
             )
 
     async def _change(self, claim: ClaimedJob, **values: Any) -> None:

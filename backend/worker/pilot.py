@@ -357,9 +357,15 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
         source = work / "source.mp4"
         await asyncio.to_thread(approved_source, source, job, jobs.accept_any_recording)
         # The API checked the plan when it queued the job (decision 0015), and
-        # voice.py checks it again.
+        # voice.py checks it again, against the still passages the plan job
+        # measured: without them, it runs ffmpeg over the whole recording.
         plan = work / "plan.json"
         save_json(plan, scenario)
+        still_option: tuple[str, ...] = ()
+        if job.still_passages is not None:
+            still_file = work / "still.json"
+            still_file.write_text(json.dumps(job.still_passages))
+            still_option = ("--still", str(still_file))
         voice = work / "voice"
         await script(
             jobs,
@@ -371,6 +377,7 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
             str(plan),
             str(voice),
             "--mascot",
+            *still_option,
             *model,
             steps=len(scenario["steps"]),
         )

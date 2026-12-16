@@ -83,6 +83,35 @@ def test_voice_reports_an_invalid_plan_to_the_worker(tmp_path, capsys):
     assert rejected_step(line, 0) == "invalid_scenario"
 
 
+def test_voice_uses_the_still_passages_it_is_given(tmp_path, capsys):
+    """The worker passes those of the plan job: no ffmpeg pass over the video."""
+    import voice
+
+    plan = tmp_path / "plan.json"
+    step = {"title": "A", "narration": SENTENCE, "spoken": SENTENCE, "zoom": ""}
+    plan.write_text(
+        json.dumps(
+            {"title": "T", "steps": [{"start": 0, "end": 10, **step}], "cuts": []}
+        )
+    )
+    still = tmp_path / "still.json"
+    still.write_text("[[1, 9]]")
+    argv = ["voice.py", "v.mp4", str(plan), str(tmp_path), "--still", str(still)]
+    with (
+        patch.object(sys, "argv", argv),
+        patch("voice.media_duration", return_value=10),
+        patch("plan.still_passages", side_effect=AssertionError("ffmpeg pass")),
+        pytest.raises(SystemExit, match="still, for about 2 s of speech"),
+    ):
+        voice.main()
+    still.write_text("[[1]]")
+    with (
+        patch.object(sys, "argv", argv),
+        pytest.raises(SystemExit, match="Invalid still passages"),
+    ):
+        voice.main()
+
+
 def test_provider_selection():
     with (
         patch("trial.dotenv_values", return_value={}),

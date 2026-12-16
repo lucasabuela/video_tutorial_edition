@@ -5,7 +5,9 @@ import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from sqlalchemy.exc import OperationalError
@@ -115,3 +117,40 @@ def test_plan_job_keeps_the_plan_format_and_its_still_passages(tmp_path: Path) -
     (tmp_path / "still.json").unlink()
     with pytest.raises(pilot.PilotError, match="invalid_pilot_output"):
         pilot.read_plan(tmp_path)
+
+
+@pytest.mark.parametrize("still", [[(1.0, 2.5)], None])
+def test_an_edit_gives_voice_the_still_passages_of_its_plan(
+    tmp_path: Path, still: list[tuple[float, float]] | None
+) -> None:
+    """Measured once by the plan job: voice.py runs ffmpeg for them only when they
+    are unknown (decision 0015)."""
+    sentence = "Cliquez sur le bouton Close."
+    step = {"title": "A", "narration": sentence, "spoken": sentence, "zoom": ""}
+    job = SimpleNamespace(
+        id=uuid4(),
+        kind="edit",
+        scenario={"title": "T", "steps": [{"start": 0, "end": 2, **step}]},
+        source_sha256=APPROVED_SHA256,
+        still_passages=still,
+    )
+    calls: list[tuple[str, ...]] = []
+
+    async def script(*args: Any, **_: Any) -> None:
+        calls.append(args[4:])
+        if args[4] == "trial.py":
+            raise pilot.PilotError("stop here")
+
+    with (
+        patch.object(pilot, "script", script),
+        patch.object(pilot, "approved_source"),
+        pytest.raises(pilot.PilotError, match="stop here"),
+    ):
+        asyncio.run(pilot.execute(MagicMock(), job, tmp_path))  # type: ignore[arg-type]
+    voice = calls[0]
+    assert voice[0] == "voice.py"
+    if still is None:
+        assert "--still" not in voice
+    else:
+        path = Path(voice[voice.index("--still") + 1])
+        assert json.loads(path.read_text()) == [list(item) for item in still]

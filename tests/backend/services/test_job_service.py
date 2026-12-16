@@ -145,6 +145,9 @@ def test_an_invalid_plan_is_refused_when_queued(
                 "edit",
                 "plan",
             ]
+            # The worker gives them to voice.py.
+            edit = await service.claim_next()
+            assert edit is not None and edit.still_passages == [(2.0, 9.0)]
         finally:
             await engine.dispose()
 
@@ -205,6 +208,8 @@ def test_unreadable_still_passages_skip_the_waiting_rule(
                 )
             run = await service.enqueue(project_id, "edit", claim.id, plan(), None)
             assert run["status"] == "queued"
+            edit = await service.claim_next()
+            assert edit is not None and edit.still_passages is None
         finally:
             await engine.dispose()
 

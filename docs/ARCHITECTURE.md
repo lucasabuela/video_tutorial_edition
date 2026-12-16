@@ -113,7 +113,9 @@ flowchart LR
 The backend owns the plan format (`backend/plan/format.py`, decision 0015). The API
 checks a corrected plan when it queues the edit, against the recording's duration
 and the still passages that the plan job measured and saved; an invalid plan gets a
-422 that names each error, and never reaches the worker. The planning script
+422 that names each error, and never reaches the worker. The worker gives the
+same still passages to `voice.py`, which checks the plan again without measuring
+them a second time. The planning script
 imports the same module and generates the model's `submit` tool from it.
 
 An edit opens and closes on intro and conclusion cards that code draws from the

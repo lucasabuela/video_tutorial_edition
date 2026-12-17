@@ -8,6 +8,16 @@ x-backend-build: &backend-build
 x-database-env: &database-env
   TUTOGEN_DATABASE_URL: postgresql+psycopg://tutogen:tutogen@postgres:5432/tutogen
 
+x-storage-env: &storage-env
+  TUTOGEN_STORAGE_BACKEND: s3
+  TUTOGEN_S3_ENDPOINT: http://minio:9000
+  TUTOGEN_S3_BUCKET: tutogen
+  TUTOGEN_S3_ACCESS_KEY: tutogen
+  # Development-only credential for the local MinIO container.
+  TUTOGEN_S3_SECRET_KEY: tutogen-dev-password
+  TUTOGEN_S3_REGION: us-east-1
+  TUTOGEN_S3_RETENTION_DAYS: "14"
+
 services:
   postgres:
     image: postgres:18
@@ -28,6 +38,24 @@ services:
       # Over TCP: during its first start, the image runs a temporary server that
       # does not accept TCP connections.
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "tutogen", "-d", "tutogen"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: tutogen
+      # Not a secret: local development MinIO instance bound to 127.0.0.1 only.
+      MINIO_ROOT_PASSWORD: tutogen-dev-password
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -62,7 +90,8 @@ services:
       - backend
       - --reload-dir
       - agent
-    environment: *database-env
+    environment:
+      <<: [*database-env, *storage-env]
     ports:
       # No authentication yet: only reachable from this computer.
       - "127.0.0.1:8000:8000"
@@ -72,11 +101,13 @@ services:
       - ./backend:/app/backend
       - ./agent:/app/agent
       - ./alembic.ini:/app/alembic.ini:ro
-      # Same upload directory as an API run on the host: never run both at once.
+      # Staging directory for in-progress uploads; completed videos live in MinIO.
       - ./data:/app/data
     depends_on:
       migrate:
         condition: service_completed_successfully
+      minio:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=2).close()"]
       interval: 2s
@@ -114,7 +145,7 @@ services:
     # Restarts after a crash, such as a bug or a long database outage.
     restart: unless-stopped
     environment:
-      <<: *database-env
+      <<: [*database-env, *storage-env]
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       # The daemon resolves sandbox bind mounts on the host, not in this container.
@@ -131,6 +162,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      minio:
+        condition: service_healthy
       editing-voice:
         condition: service_completed_successfully
 
@@ -152,3 +185,4 @@ services:
 
 volumes:
   postgres-data:
+  minio-data:

@@ -13,6 +13,13 @@ from sqlalchemy import select
 from backend.database.engine import Sessions
 from backend.database.models import JobRow, ProjectRow, RecordingRow
 from backend.pilot_fixture import APPROVED_SHA256
+from backend.storage import (
+    LocalObjectStore,
+    ObjectNotFound,
+    ObjectStore,
+    StorageError,
+    StoredObject,
+)
 
 
 class JobRejected(Exception):
@@ -40,6 +47,8 @@ class ClaimedJob:
     source_sha256: str
     parent_artifact_path: Path | None
     lease_token: UUID
+    source_key: str = ""
+    parent_artifact_key: str | None = None
 
 
 def _view(row: JobRow) -> dict[str, Any]:
@@ -61,11 +70,38 @@ def _view(row: JobRow) -> dict[str, Any]:
 
 class JobService:
     def __init__(
-        self, sessions: Sessions, upload_dir: Path, artifact_dir: Path
+        self,
+        sessions: Sessions,
+        upload_dir: Path,
+        artifact_dir: Path,
+        store: ObjectStore | None = None,
     ) -> None:
         self._sessions = sessions
         self.upload_dir = upload_dir.resolve()
         self.artifact_dir = artifact_dir.resolve()
+        self.store: ObjectStore = store or LocalObjectStore(
+            self.upload_dir, self.artifact_dir
+        )
+
+    async def source_video(self, project_id: UUID) -> StoredObject:
+        # Browser seeking uses this endpoint; only the approved pilot file is served.
+        async with self._sessions() as session:
+            recording_id = await session.scalar(
+                select(RecordingRow.id)
+                .join(ProjectRow, ProjectRow.recording_id == RecordingRow.id)
+                .where(
+                    ProjectRow.id == project_id, RecordingRow.sha256 == APPROVED_SHA256
+                )
+            )
+        if recording_id is None:
+            raise JobRejected("video_not_found", 404)
+        key = f"uploads/{recording_id}.mp4"
+        try:
+            return await asyncio.to_thread(self.store.head, key)
+        except ObjectNotFound:
+            raise JobRejected("video_not_found", 404) from None
+        except StorageError:
+            raise JobRejected("storage_error", 500) from None
 
     async def source_video_path(self, project_id: UUID) -> Path:
         # Browser seeking uses this endpoint; only the approved pilot file is served.
@@ -187,6 +223,10 @@ class JobService:
                 if parent and parent.artifact_path
                 else None,
                 row.lease_token,
+                source_key=f"uploads/{recording.id}.mp4",
+                parent_artifact_key=f"artifacts/{parent.artifact_path}"
+                if parent and parent.artifact_path
+                else None,
             )
 
     async def _change(self, claim: ClaimedJob, **values: Any) -> None:
@@ -260,12 +300,15 @@ class JobService:
         expected = "plan.json" if claim.kind == "plan" else "final.mp4"
         if not (path / expected).is_file():
             raise ValueError("artifact is incomplete")
+        rel = path.relative_to(self.artifact_dir).as_posix()
+        if not isinstance(self.store, LocalObjectStore):
+            await asyncio.to_thread(self.store.put_directory, f"artifacts/{rel}", path)
         await self._change(
             claim,
             status="succeeded",
             stage="completed",
             scenario=scenario,
-            artifact_path=path.relative_to(self.artifact_dir).as_posix(),
+            artifact_path=rel,
             estimated_dollars=estimated_dollars,
         )
 
@@ -331,6 +374,25 @@ class JobService:
                 )
                 row.lease_token = None
             return len(rows)
+
+    async def run_video(self, project_id: UUID, run_id: UUID) -> StoredObject:
+        async with self._sessions() as session:
+            row = await session.get(JobRow, run_id)
+            if (
+                row is None
+                or row.project_id != project_id
+                or row.status != "succeeded"
+                or row.kind == "plan"
+                or not row.artifact_path
+            ):
+                raise JobRejected("video_not_found", 404)
+            key = f"artifacts/{row.artifact_path}/final.mp4"
+        try:
+            return await asyncio.to_thread(self.store.head, key)
+        except ObjectNotFound:
+            raise JobRejected("video_not_found", 404) from None
+        except StorageError:
+            raise JobRejected("storage_error", 500) from None
 
     async def video_path(self, project_id: UUID, run_id: UUID) -> Path:
         async with self._sessions() as session:

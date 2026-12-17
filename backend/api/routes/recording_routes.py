@@ -12,6 +12,7 @@ from backend.services.recording_service import (
     RecordingService,
     UploadRejected,
 )
+from backend.storage import StorageError
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,7 @@ async def upload_recording(request: Request) -> Recording | JSONResponse:
     except ProbeUnavailable:
         logger.exception("Cannot check recordings: is ffprobe installed?")
         return _error("video_check_unavailable")
-    except OSError:
+    except (OSError, StorageError):
         logger.exception("Cannot store the recording")
         return _error("storage_error")
 

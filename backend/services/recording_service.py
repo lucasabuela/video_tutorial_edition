@@ -11,7 +11,7 @@ import logging
 import os
 import shutil
 from collections.abc import AsyncIterator, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
@@ -31,6 +31,7 @@ from backend.database.models import ProjectRow, RecordingRow
 from backend.pilot_fixture import APPROVED_SHA256
 from backend.services.media_service import check_video
 from backend.settings import RecordingConfig as RecordingConfig
+from backend.storage import LocalObjectStore, ObjectStore, StorageError
 
 logger = logging.getLogger(__name__)
 
@@ -58,16 +59,25 @@ class UploadRejected(Exception):
 
 
 class RecordingService:
-    def __init__(self, config: RecordingConfig, sessions: Sessions) -> None:
+    def __init__(
+        self,
+        config: RecordingConfig,
+        sessions: Sessions,
+        store: ObjectStore | None = None,
+    ) -> None:
         self.config = config
         self._sessions = sessions
+        self.store: ObjectStore = store or LocalObjectStore(
+            config.upload_dir, config.upload_dir.parent / "artifacts"
+        )
         self._active_uploads = 0
 
     def prepare(self) -> None:
-        """Creates the directory and removes files left by a crash."""
+        """Creates the staging dir, clears `.part` files, and prepares storage."""
         self.config.upload_dir.mkdir(parents=True, exist_ok=True)
         for part in self.config.upload_dir.glob("*.part"):
             part.unlink()
+        self.store.prepare()
 
     async def report_unknown_files(self) -> None:
         """Logs the videos that are not in the database, and never deletes them.
@@ -79,7 +89,8 @@ class RecordingService:
             self._sessions() as session,
         ):
             known = {str(id) for id in await session.scalars(select(RecordingRow.id))}
-        files = {path.stem for path in self.config.upload_dir.glob("*.mp4")}
+        keys = await asyncio.to_thread(self.store.list_keys, "uploads/")
+        files = {Path(key).stem for key in keys if key.endswith(".mp4")}
         if unknown := sorted(files - known):
             logger.warning(
                 "%d videos are not in the database and were kept: %s",
@@ -135,7 +146,7 @@ class RecordingService:
         # The bytes it has already written are counted twice in the free space
         # check, so the check can only be too strict.
         reserved = (self._active_uploads + 1) * config.max_upload_bytes
-        stored = sum(f.stat().st_size for f in config.upload_dir.glob("*.mp4"))
+        stored = self.store.total_size("uploads/")
         free = shutil.disk_usage(config.upload_dir).free
         if (
             stored + reserved > config.max_stored_bytes
@@ -172,16 +183,16 @@ class RecordingService:
                 timeout_seconds=config.probe_timeout_seconds,
                 require_audio=sha256 != APPROVED_SHA256,
             )
-            final = part.with_suffix(".mp4")
-            await asyncio.to_thread(_publish, part, final)
+            key = f"uploads/{recording_id}.mp4"
+            await asyncio.to_thread(self.store.put_file, key, part, "video/mp4")
         finally:
             part.unlink(missing_ok=True)
 
         recording = Recording(recording_id, str(uuid4()), size, sha256, duration)
-        await self._save_rows(recording, final)
+        await self._save_rows(recording, key)
         return recording
 
-    async def _save_rows(self, recording: Recording, video: Path) -> None:
+    async def _save_rows(self, recording: Recording, key: str) -> None:
         """Adds the recording and its project in one transaction.
 
         The video is already in place: a crash can leave a video without rows,
@@ -222,10 +233,8 @@ class RecordingService:
                 code = "upload_result_unknown"
             else:
                 logger.exception("Recording %s was not saved", recording.id)
-                # Kept synchronous: this handler also runs on cancellation, and
-                # an `await` here could be cancelled again before the video is
-                # deleted. Deleting one file is a single short system call.
-                video.unlink(missing_ok=True)  # noqa: ASYNC240
+                with suppress(StorageError, OSError):
+                    self.store.delete(key)
                 code = _database_error_code(error)
             if isinstance(error, (SQLAlchemyError, OSError)):
                 raise UploadRejected(code) from error

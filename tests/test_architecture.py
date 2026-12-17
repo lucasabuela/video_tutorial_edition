@@ -22,6 +22,15 @@ FORBIDDEN = {
         "starlette",
     },
     "backend/services": {"backend.api", "fastapi", "starlette"},
+    "backend/storage": {
+        "agent",
+        "backend.api",
+        "backend.database",
+        "backend.worker",
+        "fastapi",
+        "sqlalchemy",
+        "starlette",
+    },
 }
 
 

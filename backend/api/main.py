@@ -12,6 +12,7 @@ from backend.database.schema_version import check_schema_version
 from backend.services.job_service import JobService
 from backend.services.recording_service import RecordingService
 from backend.settings import Settings, allowed_origins_from_env, load_development_env
+from backend.storage import create_object_store
 
 # Must come before any variable is read.
 load_development_env()
@@ -24,12 +25,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         await check_schema_version(engine)
         sessions = create_sessions(engine)
-        service = RecordingService(settings.recording, sessions)
+        store = create_object_store(settings)
+        service = RecordingService(settings.recording, sessions, store=store)
         service.prepare()
         await service.report_unknown_files()
         app.state.recording_service = service
         app.state.job_service = JobService(
-            sessions, service.config.upload_dir, settings.artifact_dir
+            sessions, service.config.upload_dir, settings.artifact_dir, store=store
         )
         yield
     finally:

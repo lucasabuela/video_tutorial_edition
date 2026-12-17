@@ -22,6 +22,13 @@ from backend.database.schema_version import check_schema_version
 from backend.pilot_fixture import APPROVED_SHA256
 from backend.services.job_service import ClaimedJob, JobRejected, JobService, ToolCall
 from backend.settings import Settings, load_development_env
+from backend.storage import (
+    LocalObjectStore,
+    ObjectNotFound,
+    ObjectStore,
+    StorageError,
+    create_object_store,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENT = ROOT / "experiments" / "editing_agent"
@@ -81,14 +88,25 @@ class PilotError(Exception):
     """An error which can be returned to the frontend as a stable code."""
 
 
-def approved_source(destination: Path, uploaded_sha256: str) -> None:
-    """Snapshot the explicitly approved local source before any model processes it."""
+def approved_source(
+    destination: Path,
+    uploaded_sha256: str,
+    store: ObjectStore | None = None,
+    source_key: str | None = None,
+) -> None:
+    """Snapshot the explicitly approved source before any model processes it."""
     if uploaded_sha256 != APPROVED_SHA256:
         raise PilotError("unsupported_pilot_recording")
-    try:
-        shutil.copyfile(SOURCE, destination)
-    except OSError:
-        raise PilotError("pilot_source_unavailable") from None
+    if store is not None and not isinstance(store, LocalObjectStore) and source_key:
+        try:
+            store.download_file(source_key, destination)
+        except (ObjectNotFound, StorageError):
+            raise PilotError("pilot_source_unavailable") from None
+    else:
+        try:
+            shutil.copyfile(SOURCE, destination)
+        except OSError:
+            raise PilotError("pilot_source_unavailable") from None
     with destination.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != APPROVED_SHA256:
             raise PilotError("pilot_source_unavailable")
@@ -302,102 +320,130 @@ async def execute(jobs: JobService, job: ClaimedJob, artifact_dir: Path) -> None
     work = artifact_dir / str(job.id) / attempt
     work.mkdir(parents=True)
     model = ("--model", MODEL)
-    if job.kind == "plan":
-        source = work / "source.mp4"
-        await asyncio.to_thread(approved_source, source, job.source_sha256)
-        plan_dir = work / "plan"
+    try:
+        if job.kind == "plan":
+            source = work / "source.mp4"
+            await asyncio.to_thread(
+                approved_source, source, job.source_sha256, jobs.store, job.source_key
+            )
+            plan_dir = work / "plan"
+            await script(
+                jobs,
+                job,
+                attempt,
+                "planning",
+                "plan.py",
+                str(source),
+                str(plan_dir),
+                *model,
+            )
+            await jobs.succeed(
+                job,
+                read_json(plan_dir / "plan.json"),
+                plan_dir,
+                estimated_dollars=model_cost([plan_dir / "result.json"]),
+            )
+            return
+        render_dir = work / "render"
+        costs = [render_dir / "result.json"]
+        scenario = job.scenario
+        options: tuple[str, ...]
+        if scenario is None:
+            raise PilotError("invalid_scenario")
+        if job.kind == "edit":
+            source = work / "source.mp4"
+            await asyncio.to_thread(
+                approved_source, source, job.source_sha256, jobs.store, job.source_key
+            )
+            plan = work / "plan.json"
+            save_json(plan, scenario)
+            await script(
+                jobs,
+                job,
+                attempt,
+                "planning",
+                "plan.py",
+                str(source),
+                "--validate-only",
+                str(plan),
+                failure_code="invalid_scenario",
+            )
+            voice = work / "voice"
+            await script(
+                jobs,
+                job,
+                attempt,
+                "voice",
+                "voice.py",
+                str(source),
+                str(plan),
+                str(voice),
+                "--mascot",
+                *model,
+                steps=len(scenario["steps"]),
+            )
+            costs.append(voice / "result.json")
+            options = ("--project", str(voice))
+        elif job.kind == "revise":
+            if not job.instruction:
+                raise PilotError("missing_revision_source")
+            if not isinstance(jobs.store, LocalObjectStore) and job.parent_artifact_key:
+                parent = work / "parent"
+                try:
+                    await asyncio.to_thread(
+                        jobs.store.download_directory,
+                        job.parent_artifact_key,
+                        parent,
+                    )
+                except (ObjectNotFound, StorageError):
+                    raise PilotError("missing_revision_source") from None
+                if not (parent / "project").is_dir():
+                    raise PilotError("missing_revision_source")
+            else:
+                if job.parent_artifact_path is None:
+                    raise PilotError("missing_revision_source")
+                parent = await asyncio.to_thread(job.parent_artifact_path.resolve)
+                if (
+                    not parent.is_relative_to(artifact_dir)
+                    or not (parent / "project").is_dir()
+                ):
+                    raise PilotError("missing_revision_source")
+            instruction = work / "instruction.txt"
+            instruction.write_text(job.instruction, encoding="utf-8")
+            options = (
+                "--revise-from",
+                str(parent),
+                "--revision-request-file",
+                str(instruction),
+            )
+        else:
+            raise PilotError("invalid_job_kind")
         await script(
             jobs,
             job,
             attempt,
-            "planning",
-            "plan.py",
-            str(source),
-            str(plan_dir),
+            "overlays",
+            "trial.py",
+            "free",
             *model,
+            *options,
+            "--output",
+            str(render_dir),
+            time_limit=OVERLAYS_TIMEOUT,
         )
+        if read_json(render_dir / "result.json").get("outcome") != "accepted":
+            raise PilotError("render_rejected")
+        if (
+            not (render_dir / "final.mp4").is_file()
+            or not (render_dir / "project").is_dir()
+        ):
+            raise PilotError("invalid_pilot_output")
         await jobs.succeed(
-            job,
-            read_json(plan_dir / "plan.json"),
-            plan_dir,
-            estimated_dollars=model_cost([plan_dir / "result.json"]),
+            job, scenario, render_dir, estimated_dollars=model_cost(costs)
         )
-        return
-    render_dir = work / "render"
-    costs = [render_dir / "result.json"]
-    scenario = job.scenario
-    options: tuple[str, ...]
-    if scenario is None:
-        raise PilotError("invalid_scenario")
-    if job.kind == "edit":
-        source = work / "source.mp4"
-        await asyncio.to_thread(approved_source, source, job.source_sha256)
-        plan = work / "plan.json"
-        save_json(plan, scenario)
-        await script(
-            jobs,
-            job,
-            attempt,
-            "planning",
-            "plan.py",
-            str(source),
-            "--validate-only",
-            str(plan),
-            failure_code="invalid_scenario",
-        )
-        voice = work / "voice"
-        await script(
-            jobs,
-            job,
-            attempt,
-            "voice",
-            "voice.py",
-            str(source),
-            str(plan),
-            str(voice),
-            "--mascot",
-            *model,
-            steps=len(scenario["steps"]),
-        )
-        costs.append(voice / "result.json")
-        options = ("--project", str(voice))
-    elif job.kind == "revise":
-        if job.parent_artifact_path is None or not job.instruction:
-            raise PilotError("missing_revision_source")
-        parent = await asyncio.to_thread(job.parent_artifact_path.resolve)
-        if not parent.is_relative_to(artifact_dir) or not (parent / "project").is_dir():
-            raise PilotError("missing_revision_source")
-        instruction = work / "instruction.txt"
-        instruction.write_text(job.instruction, encoding="utf-8")
-        options = (
-            "--revise-from",
-            str(parent),
-            "--revision-request-file",
-            str(instruction),
-        )
-    else:
-        raise PilotError("invalid_job_kind")
-    await script(
-        jobs,
-        job,
-        attempt,
-        "overlays",
-        "trial.py",
-        "free",
-        *model,
-        *options,
-        "--output",
-        str(render_dir),
-        time_limit=OVERLAYS_TIMEOUT,
-    )
-    if read_json(render_dir / "result.json").get("outcome") != "accepted":
-        raise PilotError("render_rejected")
-    if (
-        not (render_dir / "final.mp4").is_file()
-        or not (render_dir / "project").is_dir()
-    ):
-        raise PilotError("invalid_pilot_output")
-    await jobs.succeed(job, scenario, render_dir, estimated_dollars=model_cost(costs))
+    finally:
+        if not isinstance(jobs.store, LocalObjectStore):
+            await asyncio.to_thread(shutil.rmtree, work, True)
 
 
 def database_unavailable(error: BaseException) -> bool:
@@ -468,10 +514,15 @@ async def serve() -> None:
     settings = Settings.from_env()
     engine = create_engine(database_url())
     artifact_dir = await asyncio.to_thread(settings.artifact_dir.resolve)
+    store = create_object_store(settings)
+    await asyncio.to_thread(store.prepare)
     try:
         await check_schema_version(engine)
         jobs = JobService(
-            create_sessions(engine), settings.recording.upload_dir, artifact_dir
+            create_sessions(engine),
+            settings.recording.upload_dir,
+            artifact_dir,
+            store=store,
         )
         delay = RETRY_DELAY
         while True:

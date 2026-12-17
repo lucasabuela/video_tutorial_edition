@@ -6,6 +6,7 @@ FastAPI and PostgreSQL. To install and start the project, see the [main README](
 |---|---|
 | `api/` | HTTP API, with one module per resource in `routes/` |
 | `services/` | Logic independent of HTTP, including transactions |
+| `storage/` | Local disk and S3-compatible object storage |
 | `database/` | Tables, connections and migrations |
 
 ## Settings
@@ -16,9 +17,20 @@ Settings are environment variables. In development, they can be set in `backend/
 |---|---|
 | `TUTOGEN_DATABASE_URL` | PostgreSQL address (required) |
 | `TUTOGEN_ALLOWED_ORIGINS` | Website addresses allowed to call the API, separated by commas |
-| `TUTOGEN_UPLOAD_DIR` | Video directory (`data/uploads/` by default, ignored by git) |
+| `TUTOGEN_UPLOAD_DIR` | Staging/local upload directory (`data/uploads/` by default, ignored by git) |
+| `TUTOGEN_STORAGE_BACKEND` | `local` (default on host) or `s3` (default in `compose.yaml` with MinIO) |
+| `TUTOGEN_S3_ENDPOINT` | S3-compatible endpoint URL (e.g. `http://minio:9000`) |
+| `TUTOGEN_S3_BUCKET` | Target S3 bucket (`tutogen` by default) |
+| `TUTOGEN_S3_ACCESS_KEY` | S3 access key (required when `TUTOGEN_STORAGE_BACKEND=s3`) |
+| `TUTOGEN_S3_SECRET_KEY` | S3 secret key (required when `TUTOGEN_STORAGE_BACKEND=s3`) |
+| `TUTOGEN_S3_REGION` | S3 region (`us-east-1` by default) |
+| `TUTOGEN_S3_RETENTION_DAYS` | Bucket lifecycle expiration in days (`14` by default, `0` disables) |
 
 Upload limits can also be changed: see `RecordingConfig` in [`recording_service.py`](services/recording_service.py).
+
+When running with `docker compose up`, uploaded videos and rendered job artifacts
+are stored in the local **MinIO** S3 service (console at <http://localhost:9001>,
+user `tutogen`, password `tutogen-dev-password`).
 
 - **Never commit secrets.** Git ignores `.env` files, except `.env.example`. If a secret is pushed, revoke and replace it: deleting it in a new commit does not remove it from the history.
 - **Run only one API process per upload directory.** Partial uploads are deleted when the API starts.
